@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <meta content="#0c1420" name="theme-color"/>
 <meta content="VILOB Light — 지도 위 국가들의 이야기를 관찰하는 시뮬레이션" name="description"/>
-<title>VILOB Light · V0.11C5F</title>
+<title>VILOB Light · V0.11C6A</title>
 <style>
 
 :root{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;color:#e8edf4;background:#0c1420;font-synthesis:none;line-height:1.5;--bg:#0c1420;--surface:#121e2d;--raised:#172538;--border:#29394b;--muted:#93a6b7;--accent:#85d0bb;--gold:#ebc384}
@@ -1056,7 +1056,7 @@ select option,optgroup{background:#102638;color:#e6f1f3}select:hover{border-colo
 <script>
 // --- src/core/config.js ---
 /** VILOB Light: 새 구현. 국가명/색/성향 명칭만 본편의 콘텐츠를 참고한다. */
-const VERSION = 'V0.11C5F'; // I1A2: Chronicle Lens V1 read-only history view
+const VERSION = 'V0.11C6A'; // I1A2: Chronicle Lens V1 read-only history view
 // Current-version labels are driven by VERSION at bootstrap, not copied from older releases.
 const F3G_FORT_HP=[0,100,180,260,380,540];
 const F3G_FORT_RUIN_DAYS=3*120;
@@ -4493,6 +4493,60 @@ function validateTechnologyState(state){
   return Boolean(tech&&!known.has(tech.id)&&(!paused||paused.id!==tech.id)&&
     tech.requires.every(x=>known.has(x))&&state.progress<tech.cost);
 }
+// C6A observer. All inputs are read from actual simulation paths; no RNG or rule changes.
+const C6A_FLOW=['general','printing','overflow','legacyResearch','modernResearch','alternative','otherSpent','transferIn','transferOut'];
+const C6A_METRICS=['quarters','capacity','baseline','exchange','completionUnused','knowledgeUnused','idleUnused','eraUnused','academyLevels','eligibleQuarters'];
+const C6A_ZERO=keys=>Object.fromEntries(keys.map(k=>[k,0]));
+const C6A_LIMITS=Object.freeze({choices:64,completions:206,snapshots:240});
+let c6aScope=null;
+function c6aEnsure(w){return w.c6aAudit??={schema:1,enabled:true,sinceDay:w.dayIndex,lastDay:null,rows:{},snapshots:[],droppedSnapshots:0,skippedQuarters:0};}
+function c6aRow(w,n){const st=c6aEnsure(w);return st.rows[n.id]??={id:n.id,name:n.name,sinceDay:w.dayIndex,opening:n.knowledge,end:n.knowledge,unobservedNet:0,unclassifiedNet:0,unclassifiedAbs:0,unclassifiedQuarters:0,flows:C6A_ZERO(C6A_FLOW),metrics:C6A_ZERO(C6A_METRICS),reasons:{},stages:{},eligibleSince:{},choices:[],completions:[],promotions:[],started:{},last:null};}
+function c6aBegin(w){const st=c6aEnsure(w);if(!st.enabled){st.skippedQuarters++;return null;}const scope={w,rows:new Map(),byNation:new WeakMap()};for(const n of w.nations)c6aQuarterRow(scope,n);return scope;}
+function c6aQuarterRow(s,n){let q=s.rows.get(n.id);if(q)return q;const r=c6aRow(s.w,n);r.unobservedNet+=n.knowledge-r.end;q={opening:n.knowledge,flows:C6A_ZERO(C6A_FLOW),metrics:C6A_ZERO(C6A_METRICS),reasons:[],capacity:null,choice:null,promotion:null};s.rows.set(n.id,q);s.byNation.set(n,q);return q;}
+function c6aQ(w,n){return c6aScope?.w===w?c6aQuarterRow(c6aScope,n):null;}
+function c6aFlow(w,n,key,v){const q=c6aQ(w,n);if(q)q.flows[key]+=v;}
+function c6aPay(n,v){const q=c6aScope?.byNation.get(n);if(q)q.flows.otherSpent+=v;}
+function c6aProduction(w,n,g,p){const q=c6aQ(w,n);if(q){q.flows.general+=g;q.flows.printing+=p;q.flows.overflow+=Math.max(0,n.knowledge+g+p-1000000);}}
+function c6aTransfer(w,src,dst){if(!c6aScope||c6aScope.w!==w)return;c6aFlow(w,src,'transferOut',src.knowledge);c6aFlow(w,dst,'transferIn',src.knowledge);}
+function c6aNet(f){return f.general+f.printing-f.overflow-f.legacyResearch-f.modernResearch-f.alternative-f.otherSpent+f.transferIn-f.transferOut;}
+function c6aReason(q,k){if(!q.reasons.includes(k))q.reasons.push(k);}
+function c6aEligibility(w,n){const q=c6aQ(w,n);if(!q)return;const r=c6aRow(w,n),known=new Set(n.technology.unlocked);let eligible=0,prereq=0,era=0;for(const t of TECHNOLOGIES){if(known.has(t.id)){delete r.eligibleSince[t.id];continue;}const e=techEraAllowed(n,t.id),p=t.requires.every(x=>known.has(x));if(!e)era++;if(!p)prereq++;if(e&&p){eligible++;r.eligibleSince[t.id]??=w.dayIndex;}else delete r.eligibleSince[t.id];}q.eligibility={structural:eligible,prerequisiteBlocked:prereq,eraBlocked:era};if(eligible)q.metrics.eligibleQuarters=1;if(!n.technology.currentResearch){if(known.size===TECHNOLOGIES.length)c6aReason(q,'complete');else{if(prereq)c6aReason(q,'prerequisite');if(era)c6aReason(q,'era');}}}
+function c6aResearchIdle(w,n,reason){const q=c6aQ(w,n);if(!q)return;const b=c3ResearchBreakdown(w,n.id);q.capacity=b;q.metrics.quarters=1;q.metrics.capacity=b.activeCapacity;q.metrics.academyLevels=b.academyLevels;q.metrics[reason==='era'?'eraUnused':'idleUnused']=b.activeCapacity;c6aReason(q,reason==='era'?'era':n.technology.unlocked.length===TECHNOLOGIES.length?'complete':'idle');}
+function c6aResearch(w,n,tech,cap,remaining,baseline,extra){const q=c6aQ(w,n);if(!q)return;const b=c3ResearchBreakdown(w,n.id);q.capacity=b;q.metrics.quarters=1;q.metrics.capacity=cap;q.metrics.academyLevels=b.academyLevels;q.metrics.baseline=baseline;q.metrics.exchange=extra;q.metrics.completionUnused=Math.max(0,cap-remaining);q.metrics.knowledgeUnused=Math.max(0,Math.min(cap,remaining)-baseline);q.flows[C1_MODERN_TECH_META[tech.id]?'modernResearch':'legacyResearch']+=baseline+extra;q.research={techId:tech.id,remaining,knowledge:n.knowledge,baseline,extra};if(q.metrics.knowledgeUnused)c6aReason(q,'knowledge');if(remaining>baseline+extra&&baseline===cap)c6aReason(q,'capacity');}
+function c6aStart(w,n,id){if(c6aScope?.w!==w)return;const r=c6aRow(w,n),q=c6aQ(w,n);r.started[id]=w.dayIndex;if(q.choice&&q.choice.selected===id)q.choice.started=true;}
+function c6aComplete(w,n,id){if(c6aScope?.w!==w)return;const r=c6aRow(w,n);r.completions.push({day:w.dayIndex,techId:id,startedDay:r.started[id]??null,eligibleSince:r.eligibleSince[id]??null});if(r.completions.length>C6A_LIMITS.completions)r.completions.shift();delete r.started[id];delete r.eligibleSince[id];}
+function c6aCandidate(a,tech,score,components){if(a){a.push({id:tech.id,score,...components});}}
+function c6aChoice(w,n,items,best,aviationPlan,p,optionalExcluded){const q=c6aQ(w,n);if(!q)return;c6aEligibility(w,n);const r=c6aRow(w,n);const ranked=items.sort((a,b)=>b.score-a.score).slice(0,5);q.choice={day:w.dayIndex,selected:best,started:false,eligibleSince:best?r.eligibleSince[best]??null:null,candidates:ranked,aviationPlan:aviationPlan?.id??null,aviationWindow:(Math.floor(w.dayIndex/30)+n.id*3+Math.floor((p.weights.knowledge||0)/10))%8,legalScored:items.length,optionalExcluded};if(!best&&q.eligibility?.structural)c6aReason(q,'selection');}
+function c6aGate(w,n){const c=n.civilization,s=c.stage,era=c.era,has=id=>hasTech(w,n.id,id),all=ids=>ids.every(has);let technology=null,facility=null,evidence=null,target=null,detail={};
+ if(era==='ancient'){const r=medievalReadiness(w,n);technology=r.technologies.every(t=>t.ready);facility=r.facility;target='medieval:1';}
+ else if(era==='medieval'&&s<4){technology=has(MEDIEVAL_STAGE_CORE[s]);target='medieval:'+(s+1);}
+ else if(era==='medieval'){const r=v07cEarlyModernReadiness(w,n);technology=r.tech;facility=r.workshop&&r.academy;detail={workshop:r.workshop,academy:r.academy};target='early_modern:1';}
+ else if(era==='early_modern'&&s===1){technology=has('workshop_concentration');target='early_modern:2';}
+ else if(era==='early_modern'&&s===2){const r=v07e1Modern3Readiness(w,n);technology=r.technology.every(t=>t.ready);evidence=r.operated;target='early_modern:3';}
+ else if(era==='early_modern'&&s===3){const r=v07e2Modern4Readiness(w,n);technology=r.technology.every(t=>t.ready);evidence=r.precisionOperated;target='early_modern:4';}
+ else if(era==='early_modern'){technology=all(['coal_extraction','steam_engineering']);evidence=!!(n.f1Industry?.coalMinedEver&&n.f1Industry?.steamOperatedEver);target='industrial_modern:1';}
+ else if(era==='industrial_modern'&&s===1){const owned=b=>w.tiles[b.tileId]?.ownerId===n.id&&w.settlements.some(t=>t.id===b.settlementId&&t.ownerId===n.id);technology=has('integrated_industrial_system');const factory=w.buildings.some(b=>b.typeId==='factory'&&(b.factoryRuns||0)>0&&owned(b)),steelworks=w.buildings.some(b=>b.typeId==='steelworks'&&(b.f2bRuns||0)>0&&owned(b));evidence=factory&&steelworks;detail={factory,steelworks};target='industrial_modern:2';}
+ else if(era==='industrial_modern'&&s===2){technology=has('automaton_assembly');facility=hFactory(w,n.id);detail={enabled:H_ENABLED};target='industrial_modern:3';}
+ else if(era==='industrial_modern'&&s===3){const r=kIndustrialIVReadiness(w,n);technology=r.technology;evidence=!!r.route;detail={advanced:r.advanced,factory:r.factory,steelworks:r.steelworks,route:r.route};target='industrial_modern:4';}
+ else {const r=c1ModernReadiness(w,n);if(r.target){target='alternative_modern:'+r.target;technology=r.common&&r.paths.some(p=>p.technology);if(r.mode!=='technology_only')facility=r.paths.some(p=>p.technology&&p.facility);detail={mode:r.mode,enabled:r.enabled,common:r.common,paths:r.paths};}}
+ if(!target)return null;
+ // Evidence-only gates can fail because a site is absent or because an existing site has not operated.
+ // This diagnostic presence check is separate from the unchanged actual promotion predicate.
+ if(evidence!==null){const owned=b=>w.tiles[b.tileId]?.ownerId===n.id&&w.settlements.some(t=>t.id===b.settlementId&&t.ownerId===n.id),usable=b=>owned(b)&&b.status==='ACTIVE'&&!b.disconnected&&w.tiles[b.tileId]?.occupiedBy===null;
+   if(target==='early_modern:3')detail.facilityPresence=w.buildings.some(b=>b.typeId==='workshop'&&b.level===3&&usable(b));
+   if(target==='early_modern:4')detail.facilityPresence=w.buildings.some(b=>b.typeId==='workshop'&&b.level>=3&&usable(b));
+   if(target==='industrial_modern:2')detail.facilityPresence=w.buildings.some(b=>b.typeId==='factory'&&owned(b))&&w.buildings.some(b=>b.typeId==='steelworks'&&owned(b));
+   if(target==='industrial_modern:4')detail.facilityPresence=w.buildings.some(b=>b.typeId==='factory'&&b.level>=4&&usable(b))||(w.buildings.some(b=>b.typeId==='factory'&&b.level>=3&&usable(b))&&w.buildings.some(b=>b.typeId==='steelworks'&&usable(b)));
+ }
+ const a=f2a1KnowledgeAlternative(n);return {target,technology,facility,evidence,normal:technology!==false&&facility!==false&&evidence!==false&&detail.enabled!==false,alternative:a.reference?{reference:a.reference,cost:a.cost,ready:a.ready}:null,detail};}
+function c6aBeforePromotion(w){if(c6aScope?.w!==w)return;for(const n of w.nations){if(!n.active)continue;const q=c6aQ(w,n),r=c6aRow(w,n),g=c6aGate(w,n);if(!g)continue;q.gate=g;const h=r.stages[g.target]??={firstObservedDay:w.dayIndex,firstTechnologyDay:null,firstFacilityDay:null,firstEvidenceDay:null,blocked:{technology:0,facility:0,evidence:0}};for(const [k,v] of [['technology',g.technology],['facility',g.facility??g.detail.facilityPresence??null],['evidence',g.evidence]]){if(v===true)h['first'+k[0].toUpperCase()+k.slice(1)+'Day']??=w.dayIndex;if(v===false){h.blocked[k]++;c6aReason(q,k==='technology'?'promotionTech':k==='facility'?'facility':'evidence');}}}}
+function c6aAfterPromotion(w){if(c6aScope?.w!==w)return;for(const n of w.nations){const q=c6aQ(w,n);if(!q?.gate||n.civilization.stageReachedDay!==w.dayIndex)continue;const target=n.civilization.era+':'+n.civilization.stage;if(target!==q.gate.target)continue;const r=c6aRow(w,n);r.promotions.push({day:w.dayIndex,target,path:q.flows.alternative>0?'knowledge':'normal',cost:q.flows.alternative,gate:q.gate,academyLevels:q.capacity?.academyLevels??null,capacity:q.capacity?.activeCapacity??null,knowledgeIncome:q.flows.general+q.flows.printing});}}
+function c6aEnd(w){const s=c6aScope;if(s?.w!==w)return;const st=w.c6aAudit;for(const n of w.nations){const q=c6aQuarterRow(s,n),r=c6aRow(w,n);q.end=n.knowledge;q.residual=q.end-q.opening-c6aNet(q.flows);r.unclassifiedNet+=q.residual;r.unclassifiedAbs+=Math.abs(q.residual);if(q.residual)r.unclassifiedQuarters++;r.end=q.end;r.name=n.name;for(const k of C6A_FLOW)r.flows[k]+=q.flows[k];for(const k of C6A_METRICS)r.metrics[k]+=q.metrics[k];if(q.choice){if(q.choice.selected&&!q.choice.started)c6aReason(q,'selection');if(q.choice.selected&&q.choice.started||!q.choice.selected&&q.eligibility?.structural||q.choice.selected&&!q.choice.started){r.choices.push(q.choice);if(r.choices.length>C6A_LIMITS.choices)r.choices.shift();}}for(const k of q.reasons)r.reasons[k]=(r.reasons[k]||0)+1;r.last={day:w.dayIndex,...q};}st.lastDay=w.dayIndex;if(w.dayIndex%1200===0){st.snapshots.push({day:w.dayIndex,nations:w.nations.map(n=>{const r=st.rows[n.id];return {id:n.id,name:n.name,active:n.active,era:civilizationLabel(n),techStage:c5a2TechStage(n),known:n.technology.unlocked.length,knowledge:n.knowledge,academy:r.last.capacity?.academyLevels??null,capacity:r.last.capacity?.activeCapacity??null,income:r.last.flows.general+r.last.flows.printing,flows:{...r.flows},metrics:{...r.metrics}};})});if(st.snapshots.length>C6A_LIMITS.snapshots){st.snapshots.shift();st.droppedSnapshots++;}}}
+function c6aValidate(w,fail){const s=w.c6aAudit;if(s===undefined)return;const day=d=>Number.isSafeInteger(d)&&d>=0&&d<=w.dayIndex;const count=x=>Number.isSafeInteger(x)&&x>=0;if(!s||s.schema!==1||typeof s.enabled!=='boolean'||!day(s.sinceDay)||(s.lastDay!==null&&!day(s.lastDay))||!count(s.skippedQuarters)||!count(s.droppedSnapshots)||!s.rows||!Array.isArray(s.snapshots)||s.snapshots.length>C6A_LIMITS.snapshots)fail('C6A 연구 관측 형식');for(const [id,r] of Object.entries(s.rows)){if(!w.nations[id]||!day(r.sinceDay)||!count(r.opening)||!count(r.end)||!Number.isSafeInteger(r.unobservedNet)||!Number.isSafeInteger(r.unclassifiedNet)||!count(r.unclassifiedAbs)||!count(r.unclassifiedQuarters)||!C6A_FLOW.every(k=>count(r.flows?.[k]))||!C6A_METRICS.every(k=>count(r.metrics?.[k]))||!Array.isArray(r.choices)||r.choices.length>C6A_LIMITS.choices||!Array.isArray(r.completions)||r.completions.length>C6A_LIMITS.completions||!Array.isArray(r.promotions)||r.opening+c6aNet(r.flows)+r.unobservedNet+r.unclassifiedNet!==r.end)fail('C6A 연구 회계 '+id);}}
+function c6aReport(w){const a=w.c6aAudit??null;return {version:VERSION,dayIndex:w.dayIndex,coverage:a?{sinceDay:a.sinceDay,lastDay:a.lastDay,skippedQuarters:a.skippedQuarters}:null,limits:C6A_LIMITS,rules:C5A4_RESEARCH_RULES,current:c5a2Report(w),audit:a,history:(w.historicalChronicle?.entries||[]).filter(e=>e.kind==='era'||e.kind==='technology'&&(/ 연구 완료$|대체.*Knowledge|Knowledge.*대체/.test(e.text))),catalog:TECHNOLOGIES.map(t=>({id:t.id,name:t.name,cost:t.cost,tier:t.tier,branch:t.branch,stage:f2a3aResearchStage(t.id),requires:t.requires,researchFrom:C1_MODERN_TECH_META[t.id]?.researchFrom??null}))};}
+function c6aCsv(rows,headers=[]){const keys=[...new Set([...headers,...rows.flatMap(Object.keys)])];const quote=x=>'"'+String(x==null?'':typeof x==='object'?JSON.stringify(x):x).replace(/"/g,'""')+'"';return '\ufeff'+[keys.map(quote).join(','),...rows.map(r=>keys.map(k=>quote(r[k])).join(','))].join('\r\n');}
+function c6aExports(w,kind){const s=w.c6aAudit,r=c6aReport(w),rs=Object.values(s?.rows||{});if(kind==='summary')return JSON.stringify(r,null,2);if(kind==='catalog')return c6aCsv(r.catalog);if(kind==='timeline')return c6aCsv((s?.snapshots||[]).flatMap(x=>x.nations.map(n=>({day:x.day,elapsedYears:x.day/120,...n,...n.flows,...n.metrics,flows:null,metrics:null}))),['day','elapsedYears','id','name','active','era','techStage','known','knowledge','academy','capacity','income',...C6A_FLOW,...C6A_METRICS]);if(kind==='progression')return c6aCsv([...r.history.filter(e=>e.kind==='era'||/대체.*Knowledge|Knowledge.*대체/.test(e.text)).map(e=>({source:'chronicle',day:e.dayIndex,nationIds:e.nationIds,text:e.text})),...rs.flatMap(n=>n.promotions.map(p=>({source:'observed',nationId:n.id,...p})))]);return c6aCsv(rs.flatMap(n=>Object.entries(n.reasons).map(([reason,quarters])=>({nationId:n.id,name:n.name,reason,quarters,sinceDay:n.sinceDay,lastDay:s.lastDay}))),['nationId','name','reason','quarters','sinceDay','lastDay']);}
+
 // C5A4: one uncapped facility-capacity curve, independent of civilization era.
 function c3EligibleAcademyLevels(w,nationId){
  const ids=new Map(w.settlements.filter(s=>s.ownerId===nationId&&s.population>0).map(s=>[s.id,new Set(s.tileIds)]));
@@ -4557,9 +4611,10 @@ function processResearchQuarter(w){
       n.technology.progress=n.technology.pausedResearch.progress;
       n.technology.pausedResearch=null;
     }
-    if(!n.technology?.currentResearch)continue;
+    c6aEligibility(w,n);
+    if(!n.technology?.currentResearch){c6aResearchIdle(w,n,'idle');continue;}
     const tech=TECHNOLOGY_BY_ID[n.technology.currentResearch];
-    if(!tech||!techEraAllowed(n,tech.id))continue;
+    if(!tech||!techEraAllowed(n,tech.id)){c6aResearchIdle(w,n,'era');continue;}
     const cap=researchCapacity(w,n.id),remaining=tech.cost-n.technology.progress;
     const baseline=Math.min(n.knowledge,cap,remaining);
     let extra=0,partner=null;
@@ -4580,6 +4635,7 @@ function processResearchQuarter(w){
       w.changeSeq++;
     }
     const spending=baseline+extra;
+    c6aResearch(w,n,tech,cap,remaining,baseline,extra);
     if(spending<=0)continue;
     n.knowledge-=spending;n.technology.progress+=spending;w.changeSeq++;
     if(C1_MODERN_TECH_META[tech.id])c2Spend(w,n,tech,spending);
@@ -4592,7 +4648,7 @@ function processResearchQuarter(w){
       }
       w.events.push({dayIndex:w.dayIndex,text:`${n.name}: ${tech.name} 연구 완료`,kind:'technology'});
       recordHistoricalEvent(w,'technology',w.events[w.events.length-1].text,[n.id]);
-      c5a2RecordArrival(w,n.id,tech.id,w.dayIndex);
+      c5a2RecordArrival(w,n.id,tech.id,w.dayIndex);c6aComplete(w,n,tech.id);
       if(w.events.length>180)w.events.splice(0,w.events.length-180);
       refreshApCaps(w);
     }
@@ -4797,10 +4853,11 @@ function chooseAIResearch(w,nationId){
   const industrialBonus=industrialRoute?Math.max(35,115+Math.round((p.weights.knowledge-50)*.20)
     -(foodThreat?48:0)-(wars?30:0)):0;
   let best=null,bestScore=-Infinity;
+  const c6aItems=c6aScope?.w===w?[]:null,c6aOptionalExcluded=[];
   for(const tech of TECHNOLOGIES){
     const civilEngine=tech.id==='internal_combustion_engineering'&&civilizationAtLeast(n,'industrial_modern',4)&&hasTech(w,nationId,'modern_industrial_engineering');
     const c5dDefenseResearch=tech.id==='anti_air_defense'||tech.id==='radio_detection';
-    if(AIR_V010_OPTIONAL_TECH_IDS.has(tech.id)&&!c5dDefenseResearch&&!civilEngine&&aviationPlan?.id!==tech.id)continue;
+    if(AIR_V010_OPTIONAL_TECH_IDS.has(tech.id)&&!c5dDefenseResearch&&!civilEngine&&aviationPlan?.id!==tech.id){if(c6aItems&&techEraAllowed(n,tech.id)&&!n.technology.unlocked.includes(tech.id)&&tech.requires.every(x=>n.technology.unlocked.includes(x)))c6aOptionalExcluded.push(tech.id);continue;}
     if(!researchLegal(w,nationId,tech.id))continue;
     const eraPriority=tech.id==='regional_governance'&&n.civilization?.era==='ancient'?
       (wars||foodThreat?20:70):0;
@@ -4808,8 +4865,10 @@ function chooseAIResearch(w,nationId){
     const score=weights[tech.branch]+(tech.tier-1)*8-tech.cost/100+eraPriority+stagePriority+
       (industrialRoute?.nextId===tech.id?industrialBonus:0)+
       (aviationPlan?.id===tech.id?aviationPlan.commitment:0);
+    if(c6aItems)c6aCandidate(c6aItems,tech,score,{weight:weights[tech.branch],tierBonus:(tech.tier-1)*8,costPenalty:-tech.cost/100,eraPriority,stagePriority,industrialBonus:industrialRoute?.nextId===tech.id?industrialBonus:0,aviationBonus:aviationPlan?.id===tech.id?aviationPlan.commitment:0});
     if(score>bestScore){best=tech.id;bestScore=score;}
   }
+  if(c6aItems)c6aChoice(w,n,c6aItems,best,aviationPlan,p,c6aOptionalExcluded);
   return best;
 }
 
@@ -5057,7 +5116,7 @@ function f1aFacilityCost(techId){
 }
 function f1aPayFacilityAlternative(w,n,cost,eraLabel){
  if(!Number.isSafeInteger(cost)||cost<1||n.knowledge<cost)throw Error('F1A 대체 승급 Knowledge 미충족');
- n.knowledge-=cost;
+ c6aFlow(w,n,'alternative',cost);n.knowledge-=cost;
  const text=`${n.name}: ${eraLabel} 시설 요건을 추가 Knowledge ${cost.toLocaleString('ko-KR')}로 대체했습니다 (선행 연구 포함 총 10배).`;
  w.events.push({dayIndex:w.dayIndex,text,kind:'technology'});
  recordHistoricalEvent(w,'technology',text,[n.id]);
@@ -5151,7 +5210,7 @@ function f2a1KnowledgeAlternative(n){
 function f2a1UseKnowledgeAlternative(w,n,description){
  const gate=f2a1KnowledgeAlternative(n);
  if(!gate.ready)return false;
- n.knowledge-=gate.cost;
+ c6aFlow(w,n,'alternative',gate.cost);n.knowledge-=gate.cost;
  const text=`${n.name}: ${description}의 일반 요건을 Knowledge ${gate.cost.toLocaleString('ko-KR')} K로 대체했습니다 (${TECHNOLOGY_BY_ID[gate.reference].name} 비용 기준 총 10배). 기술·시설은 자동 해금되지 않습니다.`;
  w.events.push({dayIndex:w.dayIndex,text,kind:'technology'});
  recordHistoricalEvent(w,'technology',text,[n.id]);
@@ -8186,7 +8245,7 @@ function v04e3ApCsv(w){
 }
 function payCost(nation,price,category='civil'){
   if(!canAfford(nation,price))return false;
-  nation.apUnits-=price.apUnits;v04e3RecordSpent(nation,price.apUnits,category);nation.gold-=price.gold;nation.knowledge-=price.knowledge;
+  nation.apUnits-=price.apUnits;v04e3RecordSpent(nation,price.apUnits,category);nation.gold-=price.gold;c6aPay(nation,price.knowledge);nation.knowledge-=price.knowledge;
   for(const [k,v] of Object.entries(price.resources||{}))nation.resources[k]-=v;
   return true;
 }
@@ -8458,6 +8517,7 @@ function runEconomyQuarter(world){
       }
       n.resources.wood-=wood;n.gold-=gold;printing.operated++;printing.woodUsed+=wood;printing.goldUsed+=gold;printing.knowledge+=knowledge;
     }
+    c6aProduction(world,n,q.knowledgeIncome,printing.knowledge);
     n.knowledge=Math.min(1000000,n.knowledge+q.knowledgeIncome+printing.knowledge);
     // Transient town Maps are not persisted in the national quarterly ledger.
     const {regionalEconomy:localReport,...accounting}=q;
@@ -18792,7 +18852,7 @@ function executeNationAction(world,nationId,action){
   n.actionStats[type]=(n.actionStats[type]||0)+1;
   const tile=world.tiles[action.targetTileId],s=findSettlement(world,action.settlementId);
   switch(type){
-    case 'START_RESEARCH':{n.technology.currentResearch=action.technologyId;n.technology.progress=0;delta.technologyId=action.technologyId;if(C1_MODERN_TECH_META[action.technologyId])c2Start(world,n,action.technologyId);if(n.controller==='AI'&&AIR_V010_OPTIONAL_TECH_IDS.has(action.technologyId))recordHistoricalEvent(world,'technology',n.name+'이(가) '+TECHNOLOGY_BY_ID[action.technologyId].name+' 연구에 착수했습니다.',[nationId]);break;}
+    case 'START_RESEARCH':{n.technology.currentResearch=action.technologyId;n.technology.progress=0;c6aStart(world,n,action.technologyId);delta.technologyId=action.technologyId;if(C1_MODERN_TECH_META[action.technologyId])c2Start(world,n,action.technologyId);if(n.controller==='AI'&&AIR_V010_OPTIONAL_TECH_IDS.has(action.technologyId))recordHistoricalEvent(world,'technology',n.name+'이(가) '+TECHNOLOGY_BY_ID[action.technologyId].name+' 연구에 착수했습니다.',[nationId]);break;}
     case 'INSTALL_WORKSHOP_POWER':{const b=world.buildings.find(v=>v.id===action.buildingId);b.powerProject={source:action.source,completeDay:world.dayIndex+f1PowerInstallDays(action.source)};delta.buildingId=b.id;delta.completeDay=b.powerProject.completeDay;break;}
     case 'SET_WORKSHOP_MODE':{const b=world.buildings.find(b=>b.id===action.buildingId);b.workshopMode=action.mode;delta.buildingId=b.id;delta.mode=b.workshopMode;break;}
     case 'BUILD_ROAD':case 'UPGRADE_ROAD':{
@@ -22687,7 +22747,7 @@ function e2bIntegrate(w,sourceId,targetId,annex=false){
    e2OnDetachedTile(w,src.id,tile.id);tile.ownerId=dst.id;tile.occupiedBy=null;tile.occupiedWarId=null;
  }
  dst.gold+=src.gold;src.gold=0;
- dst.knowledge+=src.knowledge;src.knowledge=0;
+ c6aTransfer(w,src,dst);dst.knowledge+=src.knowledge;src.knowledge=0;
  for(const key of [...RESOURCE_KEYS,'coal','machine_parts','steel','artillery_shells','aviation_fuel']){const amount=src.resources[key];dst.resources[key]+=amount;src.resources[key]=0;f2bTrackTransfer(src,dst,key,amount);f2cTrackTransfer(src,dst,key,amount);}
  dst.researchLevel=Math.max(dst.researchLevel,src.researchLevel);
  const acquired=new Set(dst.technology.unlocked);
@@ -22917,6 +22977,7 @@ function b4Panel(w,n,section){const ts=v06bTreaties(w).filter(t=>b3Type(t)==='VA
 function b4Report(w){return {version:VERSION,dayIndex:w.dayIndex,state:w.diplomacy.b4Annexation||null,treaties:v06bTreaties(w).map(t=>({subjectId:t.subjectId,overlordId:t.overlordId,type:b3Type(t),integration:t.b4Integration||null,assessment:b4Assessment(w,t.subjectId)}))};}
 
 function runQuarter(world){
+  const c6aPrior=c6aScope;c6aScope=c6aBegin(world);try{
   b7aState(world);b7bScan(world);b7bDetachDue(world);b7bReattach(world);b7aPrestigeQuarter(world);
   if(window.__vilobI1QuarterMark)window.__vilobI1QuarterMark('start',world);
   const h1dPerfBegin=h1dTelemetry.enabled?performance.now():0;
@@ -23122,11 +23183,13 @@ if(!apRecord)continue; // E4B: a valid minor action may proceed without a primar
   v06e6Quarter(world);
   e2bQuarter(world);b4Quarter(world);
   refreshApCaps(world);
-  processCivilizationEraQuarter(world);b7aEraQuarter(world);
+  c6aBeforePromotion(world);processCivilizationEraQuarter(world);c6aAfterPromotion(world);b7aEraQuarter(world);
   v06e7aQuarter(world);
   navyQuarterUpkeep(world);
   if(window.__vilobI1QuarterMark)window.__vilobI1QuarterMark('end',world);
   if(h1dTelemetry.enabled){const t=performance.now(),q={dayIndex:world.dayIndex,totalMs:+(t-h1dPerfBegin).toFixed(2),preMilitaryMs:+(h1dPerfBeforeMilitary-h1dPerfBegin).toFixed(2),militaryMs:+(h1dPerfBeforeAuto-h1dPerfBeforeMilitary).toFixed(2),automatonMs:+(h1dPerfAfterAuto-h1dPerfBeforeAuto).toFixed(2),postMs:+(t-h1dPerfAfterAuto).toFixed(2)};h1dTelemetry.quarters++;h1dTelemetry.lastQuarterMs=q.totalMs;h1dTelemetry.maxQuarterMs=Math.max(h1dTelemetry.maxQuarterMs,q.totalMs);h1dTelemetry.samples.push(q);if(h1dTelemetry.samples.length>32)h1dTelemetry.samples.shift();}
+  c6aEnd(world);
+  }finally{c6aScope=c6aPrior;}
 }
 /** E3 AI action: candidate selection only, uses the same paid SET_WORKSHOP_MODE. */
 function v07e3WorkshopModeQuarter(world){
@@ -23576,7 +23639,7 @@ function createWorld(seedText='vilob-light-01',size=MAP_SIZE,height=size,customS
   hInit(world);
   for(const n of world.nations){kEnsure(n);iEnsure(n);i1Ensure(n,world);b2Ensure(n);}
   world.diplomacy.reunification=e2bNewState();b4aStats(world);b6bState(world);b7aState(world);b7bState(world);b7bScan(world);
-  return world;
+  c6aEnsure(world);return world;
 }
 function advanceDays(world,days=1,entropySource=null){if(days>0)world.setupLocked=true;return advanceSimulation(world,days,entropySource);}
 function worldSummary(world){
@@ -23610,7 +23673,7 @@ function f3ValidCoalitionPlan(w,entry){
 function validateWorld(w){
   const fail=what=>{throw Error('월드 검증 실패: '+what);};
   if(!w||w.schema!=='vilob-light-v03d'||w.version!==VERSION)fail('세이브 형식');
-  c5a1Validate(w,fail);c5a2Validate(w,fail);
+  c5a1Validate(w,fail);c5a2Validate(w,fail);c6aValidate(w,fail);
   b6Validate(w,fail);b6bValidate(w,fail);b7Validate(w,fail);b7aValidate(w,fail);b7bValidate(w,fail);c2Validate(w,fail);
   if(![G3E_PLANE,G3E_CYLINDER_X].includes(w.worldTopology))fail('G3E 세계 연결 방식');
   if(w.v08eRecovery&&(w.v08eRecovery.schema!==1||w.v08eRecovery.kind!=='AUDITED_TERRITORIAL_F2B_79530'||w.v08eRecovery.sourceVersion!=='V0.8D'||w.v08eRecovery.originDay!==79530||w.v08eRecovery.machineParts!==6||w.v08eRecovery.steel!==16||w.v08eRecovery.donorNationId!==6||w.v08eRecovery.receiverNationId!==10||!Number.isSafeInteger(w.v08eRecovery.dayIndex)||w.v08eRecovery.dayIndex>w.dayIndex))fail('V0.8E 산업 회계 복구 기록');
@@ -24039,7 +24102,7 @@ function deserializeWorld(json){
  navyH5aRestoreContactFlags(parsed);
  airE2AReconcileOwnership(parsed);
  b3Migrate(parsed);b4Migrate(parsed);b4aMigrate(parsed,g3c1SourceVersion);b6State(parsed);b6bMigrate(parsed);b7State(parsed);b7aState(parsed);if(!parsed.diplomacy.b7b){b7bState(parsed);b7bScan(parsed);}
- c5a2Backfill(parsed);validateWorld(parsed);c4aRestoreProjects(parsed);return parsed;
+ c5a2Backfill(parsed);c6aEnsure(parsed);validateWorld(parsed);c4aRestoreProjects(parsed);return parsed;
 }
 function serializeWorld(world){
  // G4: canonicalize optional empty tank IDs before persisting new armies.
@@ -30700,9 +30763,9 @@ const B2_BASE_FUEL_CAP=Object.freeze({1:60,2:120,3:240});
 function b2BaseFuelCapacity(base){return B2_BASE_FUEL_CAP[base.level]||0;}
 function b2Ensure(n){return n.b2Fuel||(n.b2Fuel={schema:1,reserved:0,produced:0,coalConsumed:0,goldConsumed:0,lastFactory:null,inFlight:0});}
 function b2MigrateWorld(w,sourceVersion){
- const old=sourceVersion!=='V0.10B2'&&sourceVersion!=='V0.10B3'&&sourceVersion!=='V0.10B4'&&sourceVersion!=='V0.10B5'&&sourceVersion!=='V0.10C1'&&sourceVersion!=='V0.10C1A'&&sourceVersion!=='V0.10C2'&&sourceVersion!=='V0.10C2A'&&sourceVersion!=='V0.10C2B'&&sourceVersion!=='V0.10C3'&&sourceVersion!=='V0.10C3A'&&sourceVersion!=='V0.10C3B1'&&sourceVersion!=='V0.10C3B2'&&sourceVersion!=='V0.10D1A'&&sourceVersion!=='V0.10D1'&&sourceVersion!=='V0.10D2'&&sourceVersion!=='V0.10D3'&&sourceVersion!=='V0.10D3A'&&sourceVersion!=='V0.10E1'&&sourceVersion!=='V0.10E1A'&&sourceVersion!=='V0.10E2'&&sourceVersion!=='V0.10E2A'&&sourceVersion!=='V0.10F1'&&sourceVersion!=='V0.10F2'&&sourceVersion!=='V0.10F2A'&&sourceVersion!=='V0.10F2B'&&sourceVersion!=='V0.10F3'&&sourceVersion!=='V0.10F3A'&&sourceVersion!=='V0.10F3B'&&sourceVersion!=='V0.10F3B1'&&sourceVersion!=='V0.10F4'&&sourceVersion!=='V0.10F5'&&sourceVersion!=='V0.10F5A'&&sourceVersion!=='V0.10F6'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11B7A'&&sourceVersion!=='V0.11B7'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11B6A'&&sourceVersion!=='V0.11B6'&&sourceVersion!=='V0.11B5'&&sourceVersion!=='V0.11B4A'&&sourceVersion!=='V0.11B4'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B2'&&sourceVersion!=='V0.11B1'&&sourceVersion!=='V0.11A3'&&sourceVersion!=='V0.11A2'&&sourceVersion!=='V0.11A1'&&sourceVersion!=='V0.10F7C'&&sourceVersion!=='V0.10F7B'&&sourceVersion!=='V0.10F7A'&&sourceVersion!=='V0.10F7'&&sourceVersion!=='V0.10F6A';
+ const old=sourceVersion!==VERSION&&sourceVersion!=='V0.10B2'&&sourceVersion!=='V0.10B3'&&sourceVersion!=='V0.10B4'&&sourceVersion!=='V0.10B5'&&sourceVersion!=='V0.10C1'&&sourceVersion!=='V0.10C1A'&&sourceVersion!=='V0.10C2'&&sourceVersion!=='V0.10C2A'&&sourceVersion!=='V0.10C2B'&&sourceVersion!=='V0.10C3'&&sourceVersion!=='V0.10C3A'&&sourceVersion!=='V0.10C3B1'&&sourceVersion!=='V0.10C3B2'&&sourceVersion!=='V0.10D1A'&&sourceVersion!=='V0.10D1'&&sourceVersion!=='V0.10D2'&&sourceVersion!=='V0.10D3'&&sourceVersion!=='V0.10D3A'&&sourceVersion!=='V0.10E1'&&sourceVersion!=='V0.10E1A'&&sourceVersion!=='V0.10E2'&&sourceVersion!=='V0.10E2A'&&sourceVersion!=='V0.10F1'&&sourceVersion!=='V0.10F2'&&sourceVersion!=='V0.10F2A'&&sourceVersion!=='V0.10F2B'&&sourceVersion!=='V0.10F3'&&sourceVersion!=='V0.10F3A'&&sourceVersion!=='V0.10F3B'&&sourceVersion!=='V0.10F3B1'&&sourceVersion!=='V0.10F4'&&sourceVersion!=='V0.10F5'&&sourceVersion!=='V0.10F5A'&&sourceVersion!=='V0.10F6'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11B7A'&&sourceVersion!=='V0.11B7'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11B6A'&&sourceVersion!=='V0.11B6'&&sourceVersion!=='V0.11B5'&&sourceVersion!=='V0.11B4A'&&sourceVersion!=='V0.11B4'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B2'&&sourceVersion!=='V0.11B1'&&sourceVersion!=='V0.11A3'&&sourceVersion!=='V0.11A2'&&sourceVersion!=='V0.11A1'&&sourceVersion!=='V0.10F7C'&&sourceVersion!=='V0.10F7B'&&sourceVersion!=='V0.10F7A'&&sourceVersion!=='V0.10F7'&&sourceVersion!=='V0.10F6A';
  for(const n of w.nations){
-  if(sourceVersion!=='V0.10B4'&&sourceVersion!=='V0.10B5'&&sourceVersion!=='V0.10C1'&&sourceVersion!=='V0.10C1A'&&sourceVersion!=='V0.10C2'&&sourceVersion!=='V0.10C2A'&&sourceVersion!=='V0.10C2B'&&sourceVersion!=='V0.10C3'&&sourceVersion!=='V0.10C3A'&&sourceVersion!=='V0.10C3B1'&&sourceVersion!=='V0.10C3B2'&&sourceVersion!=='V0.10D1A'&&sourceVersion!=='V0.10D1'&&sourceVersion!=='V0.10D2'&&sourceVersion!=='V0.10D3'&&sourceVersion!=='V0.10D3A'&&sourceVersion!=='V0.10E1'&&sourceVersion!=='V0.10E1A'&&sourceVersion!=='V0.10E2'&&sourceVersion!=='V0.10E2A'&&sourceVersion!=='V0.10F1'&&sourceVersion!=='V0.10F2'&&sourceVersion!=='V0.10F2A'&&sourceVersion!=='V0.10F2B'&&sourceVersion!=='V0.10F3'&&sourceVersion!=='V0.10F3A'&&sourceVersion!=='V0.10F3B'&&sourceVersion!=='V0.10F3B1'&&sourceVersion!=='V0.10F4'&&sourceVersion!=='V0.10F5'&&sourceVersion!=='V0.10F5A'&&sourceVersion!=='V0.10F6'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11B7A'&&sourceVersion!=='V0.11B7'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11B6A'&&sourceVersion!=='V0.11B6'&&sourceVersion!=='V0.11B5'&&sourceVersion!=='V0.11B4A'&&sourceVersion!=='V0.11B4'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B2'&&sourceVersion!=='V0.11B1'&&sourceVersion!=='V0.11A3'&&sourceVersion!=='V0.11A2'&&sourceVersion!=='V0.11A1'&&sourceVersion!=='V0.10F7C'&&sourceVersion!=='V0.10F7B'&&sourceVersion!=='V0.10F7A'&&sourceVersion!=='V0.10F7'&&sourceVersion!=='V0.10F6A')b2Ensure(n).inFlight??=0;
+  if(sourceVersion!==VERSION&&sourceVersion!=='V0.10B4'&&sourceVersion!=='V0.10B5'&&sourceVersion!=='V0.10C1'&&sourceVersion!=='V0.10C1A'&&sourceVersion!=='V0.10C2'&&sourceVersion!=='V0.10C2A'&&sourceVersion!=='V0.10C2B'&&sourceVersion!=='V0.10C3'&&sourceVersion!=='V0.10C3A'&&sourceVersion!=='V0.10C3B1'&&sourceVersion!=='V0.10C3B2'&&sourceVersion!=='V0.10D1A'&&sourceVersion!=='V0.10D1'&&sourceVersion!=='V0.10D2'&&sourceVersion!=='V0.10D3'&&sourceVersion!=='V0.10D3A'&&sourceVersion!=='V0.10E1'&&sourceVersion!=='V0.10E1A'&&sourceVersion!=='V0.10E2'&&sourceVersion!=='V0.10E2A'&&sourceVersion!=='V0.10F1'&&sourceVersion!=='V0.10F2'&&sourceVersion!=='V0.10F2A'&&sourceVersion!=='V0.10F2B'&&sourceVersion!=='V0.10F3'&&sourceVersion!=='V0.10F3A'&&sourceVersion!=='V0.10F3B'&&sourceVersion!=='V0.10F3B1'&&sourceVersion!=='V0.10F4'&&sourceVersion!=='V0.10F5'&&sourceVersion!=='V0.10F5A'&&sourceVersion!=='V0.10F6'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11C5A2'&&sourceVersion!=='V0.11C5A3'&&sourceVersion!=='V0.11C5A4'&&sourceVersion!=='V0.11C5F'&&sourceVersion!=='V0.11C5E1'&&sourceVersion!=='V0.11C5E'&&sourceVersion!=='V0.11C5D'&&sourceVersion!=='V0.11C5C'&&sourceVersion!=='V0.11C5B1'&&sourceVersion!=='V0.11C5B'&&sourceVersion!=='V0.11C5A1'&&sourceVersion!=='V0.11C5A'&&sourceVersion!=='V0.11C4A'&&sourceVersion!=='V0.11C4'&&sourceVersion!=='V0.11C3'&&sourceVersion!=='V0.11C2'&&sourceVersion!=='V0.11C1'&&sourceVersion!=='V0.11B7B'&&sourceVersion!=='V0.11B7A'&&sourceVersion!=='V0.11B7'&&sourceVersion!=='V0.11B6C1'&&sourceVersion!=='V0.11B6C'&&sourceVersion!=='V0.11B6B'&&sourceVersion!=='V0.11B6A'&&sourceVersion!=='V0.11B6'&&sourceVersion!=='V0.11B5'&&sourceVersion!=='V0.11B4A'&&sourceVersion!=='V0.11B4'&&sourceVersion!=='V0.11B3'&&sourceVersion!=='V0.11B2'&&sourceVersion!=='V0.11B1'&&sourceVersion!=='V0.11A3'&&sourceVersion!=='V0.11A2'&&sourceVersion!=='V0.11A1'&&sourceVersion!=='V0.10F7C'&&sourceVersion!=='V0.10F7B'&&sourceVersion!=='V0.10F7A'&&sourceVersion!=='V0.10F7'&&sourceVersion!=='V0.10F6A')b2Ensure(n).inFlight??=0;
   if(old){n.resources.aviation_fuel??=0;b2Ensure(n);const st=i1Ensure(n,w);
    for(const r of Object.values(st.regional))r.aviation_fuel??=0;
   }
@@ -31341,7 +31404,7 @@ function airV010Research(w,nationId,techId){
  if(!airV010ResearchLegal(w,nationId,techId))throw Error('선행 기술·문명 단계·연구 상태가 맞지 않습니다.');
  const n=w.nations[nationId];
  if(!payCost(n,{apUnits:3,gold:0,knowledge:0,resources:{}},'research'))throw Error('연구를 시작할 AP가 부족합니다.');
- n.technology.currentResearch=techId;n.technology.progress=0;w.changeSeq++;w.setupLocked=true;
+ n.technology.currentResearch=techId;n.technology.progress=0;c6aStart(w,n,techId);w.changeSeq++;w.setupLocked=true;
  return TECHNOLOGY_BY_ID[techId];
 }
 function airV010Valid(w,fail){
@@ -32493,7 +32556,7 @@ function armySupplyLabel(a){
   const level=days<10?'휴대 보급':days<30?'보급 부족':days<60?'고립':'심각한 고립';
   return `${level} (${days}일)`;
 }
-const SAVE_KEY='vilob-light-v011c5f-world';
+const SAVE_KEY='vilob-light-v011c6a-world';
 // Single-file release: embedded editor is opened from a Blob URL, without depending on editor.html.
 const embeddedEditorElement=document.getElementById('vilobEmbeddedEditor');
 const editorLink=document.querySelector('.custom-map-editor-link');
@@ -32505,7 +32568,7 @@ if(embeddedEditorElement&&editorLink){
   }catch(error){console.warn('내장 에디터 초기화 실패:',error);}
 }
 
-const LEGACY_SAVE_KEYS=['vilob-light-v011c5e1-world','vilob-light-v011c5e-world','vilob-light-v011c5d-world','vilob-light-v011c5c-world','vilob-light-v011c5b1-world','vilob-light-v011c5b-world','vilob-light-v011c5a4-world','vilob-light-v011c5a3-world','vilob-light-v011c5a2-world','vilob-light-v011c5a1-world','vilob-light-v011c5a-world','vilob-light-v011c4a-world','vilob-light-v011c4-world','vilob-light-v011c3-world','vilob-light-v011c2-world','vilob-light-v011c1-world','vilob-light-v011b7b-world','vilob-light-v011b7a-world','vilob-light-v011b7-world','vilob-light-v011b6c1-world','vilob-light-v011b6c-world','vilob-light-v011b6b-world','vilob-light-v011b6a-world','vilob-light-v011b6-world','vilob-light-v011b5-world','vilob-light-v011b4a-world','vilob-light-v011b4-world','vilob-light-v011b3-world','vilob-light-v011b2-world','vilob-light-v011b1-world','vilob-light-v011a3-world','vilob-light-v011a2-world','vilob-light-v011a1-world','vilob-light-v010f7c-world','vilob-light-v010f7b-world','vilob-light-v010f7a-world','vilob-light-v010f7-world','vilob-light-v010f6a-world','vilob-light-v010f6-world','vilob-light-v010f5a-world','vilob-light-v010f5-world','vilob-light-v010f4-world','vilob-light-v010f3b1-world','vilob-light-v010f3b-world','vilob-light-v010f3a-world','vilob-light-v010f3-world','vilob-light-v010f2b-world','vilob-light-v010f2a-world','vilob-light-v010f2-world','vilob-light-v010f1-world','vilob-light-v010e2a-world','vilob-light-v010e2-world','vilob-light-v010e1a-world','vilob-light-v010e1-world','vilob-light-v010d3a-world','vilob-light-v010d3-world','vilob-light-v010d2-world','vilob-light-v010d1a-world','vilob-light-v010d1-world','vilob-light-v010c3b2-world','vilob-light-v010c3b1-world','vilob-light-v010c3a-world','vilob-light-v010c3-world','vilob-light-v010c2b-world','vilob-light-v010c2a-world','vilob-light-v010c2-world','vilob-light-v010c1a-world','vilob-light-v010c1-world','vilob-light-v010b5-world','vilob-light-v010b4-world','vilob-light-v010b3-world','vilob-light-v010b2-world','vilob-light-v010b1-world','vilob-light-v010a-world','vilob-light-v09i2a4-world','vilob-light-v09i2a3-world','vilob-light-v09i2a2-world','vilob-light-v09i2a1-world','vilob-light-v09i1a3-world','vilob-light-v09i1a2-world','vilob-light-v09i1a1-world','vilob-light-v09i1a-world','vilob-light-v09i1-world','vilob-light-v09h5c-world','vilob-light-v09h5b-world','vilob-light-v09h5a-world','vilob-light-v09h4a-world','vilob-light-v09h4-world','vilob-light-v09h3-world','vilob-light-v09h2-world','vilob-light-v09h1-world','vilob-light-v09g4-world','vilob-light-v09g3h-world','vilob-light-v09g3g-world','vilob-light-v09g3f1-world','vilob-light-v09g3f-world','vilob-light-v09g3e1-world','vilob-light-v09g3e-world','vilob-light-v09b-world','vilob-light-v09a-world','vilob-light-v08j-world','vilob-light-v08i-world','vilob-light-v08h-world','vilob-light-v08g-world','vilob-light-v08f-world','vilob-light-v08e-world','vilob-light-v08d-world','vilob-light-v08c-world','vilob-light-v08b-world','vilob-light-v07l-world','vilob-light-v07k-world','vilob-light-v07j-world','vilob-light-v07i3a2-world','vilob-light-v07i3a1-world','vilob-light-v07i3a-world','vilob-light-v07i2a-world','vilob-light-v07i2-world','vilob-light-v07i1a-world','vilob-light-v07h2e-world','vilob-light-v07h2d1-world','vilob-light-v07h2d-world','vilob-light-v07h2c-world','vilob-light-v07h2b1-world','vilob-light-v07f2b3-world','vilob-light-v07f2b2-world','vilob-light-v07f2b1-world','vilob-light-v07f2b-world','vilob-light-v07f2a5-world','vilob-light-v07f2a4-world','vilob-light-v07f2a3a-world','vilob-light-v07f2a3-world','vilob-light-v07f2a2-world','vilob-light-v07f1c2-world','vilob-light-v07f1c1-world','vilob-light-v07f1b-world','vilob-light-v07f1a-world','vilob-light-v07e3e-world','vilob-light-v07e3d-world','vilob-light-v07e3c-world','vilob-light-v07e3b-world','vilob-light-v07c-world','vilob-light-v07b-world','vilob-light-v07a1b1-world','vilob-light-v07a1b-world','vilob-light-v07a1a-world','vilob-light-v07a1-world','vilob-light-v07a-world','vilob-light-v06f4d3-world','vilob-light-v06f4d2-world','vilob-light-v06f4d1-world','vilob-light-v06f4c-world','vilob-light-v06f4b1-world','vilob-light-v06f4b-world','vilob-light-v06f4a-world','vilob-light-v06f3-world','vilob-light-v06f2-world','vilob-light-v06f1-world','vilob-light-v06e7c-world','vilob-light-v06e7b-world','vilob-light-v06e7a1-world','vilob-light-v06e7a-world','vilob-light-v06e6-world','vilob-light-v06e5-world','vilob-light-v06e4-world','vilob-light-v06e3a-world','vilob-light-v06e3h1-world','vilob-light-v06e2b-world']; // read-only fallback
+const LEGACY_SAVE_KEYS=['vilob-light-v011c5f-world','vilob-light-v011c5e1-world','vilob-light-v011c5e-world','vilob-light-v011c5d-world','vilob-light-v011c5c-world','vilob-light-v011c5b1-world','vilob-light-v011c5b-world','vilob-light-v011c5a4-world','vilob-light-v011c5a3-world','vilob-light-v011c5a2-world','vilob-light-v011c5a1-world','vilob-light-v011c5a-world','vilob-light-v011c4a-world','vilob-light-v011c4-world','vilob-light-v011c3-world','vilob-light-v011c2-world','vilob-light-v011c1-world','vilob-light-v011b7b-world','vilob-light-v011b7a-world','vilob-light-v011b7-world','vilob-light-v011b6c1-world','vilob-light-v011b6c-world','vilob-light-v011b6b-world','vilob-light-v011b6a-world','vilob-light-v011b6-world','vilob-light-v011b5-world','vilob-light-v011b4a-world','vilob-light-v011b4-world','vilob-light-v011b3-world','vilob-light-v011b2-world','vilob-light-v011b1-world','vilob-light-v011a3-world','vilob-light-v011a2-world','vilob-light-v011a1-world','vilob-light-v010f7c-world','vilob-light-v010f7b-world','vilob-light-v010f7a-world','vilob-light-v010f7-world','vilob-light-v010f6a-world','vilob-light-v010f6-world','vilob-light-v010f5a-world','vilob-light-v010f5-world','vilob-light-v010f4-world','vilob-light-v010f3b1-world','vilob-light-v010f3b-world','vilob-light-v010f3a-world','vilob-light-v010f3-world','vilob-light-v010f2b-world','vilob-light-v010f2a-world','vilob-light-v010f2-world','vilob-light-v010f1-world','vilob-light-v010e2a-world','vilob-light-v010e2-world','vilob-light-v010e1a-world','vilob-light-v010e1-world','vilob-light-v010d3a-world','vilob-light-v010d3-world','vilob-light-v010d2-world','vilob-light-v010d1a-world','vilob-light-v010d1-world','vilob-light-v010c3b2-world','vilob-light-v010c3b1-world','vilob-light-v010c3a-world','vilob-light-v010c3-world','vilob-light-v010c2b-world','vilob-light-v010c2a-world','vilob-light-v010c2-world','vilob-light-v010c1a-world','vilob-light-v010c1-world','vilob-light-v010b5-world','vilob-light-v010b4-world','vilob-light-v010b3-world','vilob-light-v010b2-world','vilob-light-v010b1-world','vilob-light-v010a-world','vilob-light-v09i2a4-world','vilob-light-v09i2a3-world','vilob-light-v09i2a2-world','vilob-light-v09i2a1-world','vilob-light-v09i1a3-world','vilob-light-v09i1a2-world','vilob-light-v09i1a1-world','vilob-light-v09i1a-world','vilob-light-v09i1-world','vilob-light-v09h5c-world','vilob-light-v09h5b-world','vilob-light-v09h5a-world','vilob-light-v09h4a-world','vilob-light-v09h4-world','vilob-light-v09h3-world','vilob-light-v09h2-world','vilob-light-v09h1-world','vilob-light-v09g4-world','vilob-light-v09g3h-world','vilob-light-v09g3g-world','vilob-light-v09g3f1-world','vilob-light-v09g3f-world','vilob-light-v09g3e1-world','vilob-light-v09g3e-world','vilob-light-v09b-world','vilob-light-v09a-world','vilob-light-v08j-world','vilob-light-v08i-world','vilob-light-v08h-world','vilob-light-v08g-world','vilob-light-v08f-world','vilob-light-v08e-world','vilob-light-v08d-world','vilob-light-v08c-world','vilob-light-v08b-world','vilob-light-v07l-world','vilob-light-v07k-world','vilob-light-v07j-world','vilob-light-v07i3a2-world','vilob-light-v07i3a1-world','vilob-light-v07i3a-world','vilob-light-v07i2a-world','vilob-light-v07i2-world','vilob-light-v07i1a-world','vilob-light-v07h2e-world','vilob-light-v07h2d1-world','vilob-light-v07h2d-world','vilob-light-v07h2c-world','vilob-light-v07h2b1-world','vilob-light-v07f2b3-world','vilob-light-v07f2b2-world','vilob-light-v07f2b1-world','vilob-light-v07f2b-world','vilob-light-v07f2a5-world','vilob-light-v07f2a4-world','vilob-light-v07f2a3a-world','vilob-light-v07f2a3-world','vilob-light-v07f2a2-world','vilob-light-v07f1c2-world','vilob-light-v07f1c1-world','vilob-light-v07f1b-world','vilob-light-v07f1a-world','vilob-light-v07e3e-world','vilob-light-v07e3d-world','vilob-light-v07e3c-world','vilob-light-v07e3b-world','vilob-light-v07c-world','vilob-light-v07b-world','vilob-light-v07a1b1-world','vilob-light-v07a1b-world','vilob-light-v07a1a-world','vilob-light-v07a1-world','vilob-light-v07a-world','vilob-light-v06f4d3-world','vilob-light-v06f4d2-world','vilob-light-v06f4d1-world','vilob-light-v06f4c-world','vilob-light-v06f4b1-world','vilob-light-v06f4b-world','vilob-light-v06f4a-world','vilob-light-v06f3-world','vilob-light-v06f2-world','vilob-light-v06f1-world','vilob-light-v06e7c-world','vilob-light-v06e7b-world','vilob-light-v06e7a1-world','vilob-light-v06e7a-world','vilob-light-v06e6-world','vilob-light-v06e5-world','vilob-light-v06e4-world','vilob-light-v06e3a-world','vilob-light-v06e3h1-world','vilob-light-v06e2b-world']; // read-only fallback
 const PROFILE_KEY='vilob-light-v03a-profiles';
 const editorState=createAIEditorState();
 let persistentProfiles=Object.create(null);
@@ -37955,5 +38018,24 @@ if(app.world)renderWorldEras();
 </script>
 <script>(function(){const r=document.getElementById('c2PerfButtons');if(!r)return;const b=document.createElement('button');b.type='button';b.className='jump-button';b.textContent='↓ C5A1 황폐도·화력압력 JSON';b.onclick=()=>download(`vilob-c5a1-day${app.world.dayIndex}.json`,JSON.stringify(c5a1Report(app.world),null,2),'application/json');r.append(b);})();</script>
 <script>(function(){const r=document.getElementById('c2PerfButtons');if(!r)return;const b=document.createElement('button');b.type='button';b.className='jump-button';b.textContent='↓ C5A4 연구 처리량·기술 시대 JSON';b.onclick=()=>download(`vilob-c5a4-day${app.world.dayIndex}.json`,JSON.stringify(c5a2Report(app.world),null,2),'application/json');r.append(b);})();</script>
+<style>.c6a-bar-row{display:grid;grid-template-columns:4em minmax(40px,1fr) 6em;gap:6px;align-items:center;font-size:12px;margin:5px 0}.c6a-bar-track{height:12px;background:#8091a222;border-radius:3px}#c6aResearchPanel select{max-width:100%;margin:6px}#c6aResearchPanel .b6b-market-picker{flex-wrap:wrap}</style>
+<script>
+(function(){
+ const anchor=document.getElementById('b6bWorldSummary');if(!anchor)return;
+ const panel=make('section',{class:'below-card',id:'c6aResearchPanel'}),details=make('details'),heading=make('summary',{text:'C6A · 연구 및 문명 발전 진단'}),controls=make('div'),body=make('div'),select=make('select',{'aria-label':'연구 진단 국가'}),toggle=make('button',{type:'button',class:'jump-button'});details.append(heading,controls,body);panel.append(details);anchor.after(panel);controls.append(toggle,select);const exports=make('div',{class:'b6b-market-picker'});controls.append(exports);
+ for(const [kind,label] of [['summary','요약 JSON'],['timeline','10년 추이 CSV'],['progression','문명 승급 CSV'],['bottleneck','병목 CSV'],['catalog','기술 목록 CSV']]){const b=make('button',{type:'button',class:'jump-button',text:'↓ '+label});b.onclick=()=>{const w=app.world;if(!w)return;const ext=kind==='summary'?'json':'csv';download(`vilob-c6a-${kind}-day${w.dayIndex}.${ext}`,c6aExports(w,kind),ext==='json'?'application/json':'text/csv;charset=utf-8');};exports.append(b);}
+ const fmt=x=>x==null?'미관측':Number(x).toLocaleString('ko-KR');let chosen=null,previous=null,day=-1;
+ const labels={complete:'전체 기술 완료',idle:'연구 없음',era:'시대 제한',prerequisite:'선행 기술 부족',knowledge:'Knowledge 부족',capacity:'처리량 부족',selection:'선택·착수 지연',promotionTech:'승급 기술 부족',facility:'승급 시설 부족',evidence:'실가동 증거 부족'};
+ function line(parent,text){parent.append(make('p',{class:'muted-line',text}));}
+ function update(force=false){const w=app.world;if(!w||!details.open)return;if(!force&&previous===w&&day===w.dayIndex)return;previous=w;day=w.dayIndex;const a=w.c6aAudit,active=w.nations.filter(n=>n.active);toggle.textContent='연구 계측 '+(a?.enabled===false?'OFF':'ON');if(!active.some(n=>n.id===chosen))chosen=active[0]?.id??null;select.replaceChildren(...active.map(n=>make('option',{value:String(n.id),text:n.name})));select.value=String(chosen);body.replaceChildren();
+ const total=TECHNOLOGIES.length,counts=active.map(n=>n.technology.unlocked.length),first=(w.historicalChronicle?.entries||[]).find(e=>e.kind==='era'&&/가상 현대 I에 진입/.test(e.text));line(body,`기술 ${total}종 · 완료국 ${counts.filter(c=>c===total).length}/${active.length} · 최대 격차 ${counts.length?Math.max(...counts)-Math.min(...counts):0}종 · 최초 현대 I ${first?timeAt(first.dayIndex).year+'년':'기록 없음'}`);line(body,`관측 시작 ${a?fmt(a.sinceDay)+'일':'미관측'} · 최근 완료 분기 ${fmt(a?.lastDay)} · 미관측 분기 ${fmt(a?.skippedQuarters??0)} · 10년 스냅샷 ${a?.snapshots.length??0}개`);
+ const rows=active.map(n=>({n,b:c3ResearchBreakdown(w,n.id)})).sort((a,b)=>b.b.modernCapacity-a.b.modernCapacity),max=Math.max(1,...rows.map(x=>x.b.modernCapacity));const chart=make('div');for(const {n,b} of rows){const row=make('div',{class:'c6a-bar-row'}),track=make('div',{class:'c6a-bar-track'});track.append(make('div',{style:{width:(b.modernCapacity/max*100)+'%',background:n.color,height:'100%',borderRadius:'3px'}}));row.append(make('span',{text:n.name}),track,make('span',{text:fmt(b.modernCapacity)+' K'}));chart.append(row);}body.append(chart);
+ const n=w.nations[chosen];if(!n)return;const b=c3ResearchBreakdown(w,n.id),r=a?.rows[n.id],m=r?.metrics,f=r?.flows;body.append(make('h4',{text:n.name+' · '+civilizationLabel(n)}));line(body,`기술 ${n.technology.unlocked.length}/${total} · 기술 시대 ${c5a2TechStatus(n).label} · 학술원 Lv ${b.academyLevels} · 효율 ×${b.multiplier.toFixed(2)}`);line(body,`기본 ${fmt(b.basic)} + 기술 ${fmt(b.techBonusK)} + 시설 ${fmt(b.effectiveFacility)} + 현대 전용 ${fmt(b.bonus)} K`);line(body,`일반 ${fmt(b.generalCapacity)} / 현대 ${fmt(b.modernCapacity)} / 현재 ${fmt(b.activeCapacity)} K · 분기 생산 ${fmt(n.lastQuarter?.knowledgeIncome)} K · 비축 ${fmt(n.knowledge)} K`);line(body,`연구 ${TECHNOLOGY_BY_ID[n.technology.currentResearch]?.name??'없음'} · 진척 ${fmt(n.technology.progress)} K`);
+ if(!r){line(body,'신규 관측 기록 없음. 이전 역사 연대기는 JSON·승급 CSV에 포함됩니다.');return;}
+ line(body,`관측 ${m.quarters}분기 · 기본 처리량 활용률 ${m.capacity?(m.baseline/m.capacity*100).toFixed(1)+'%':'—'} · 교류 추가 ${fmt(m.exchange)} K`);line(body,`미사용: 완료 잔여 ${fmt(m.completionUnused)} · 지식 부족 ${fmt(m.knowledgeUnused)} · 연구 없음 ${fmt(m.idleUnused)} · 시대 제한 ${fmt(m.eraUnused)} K`);line(body,`생산 ${fmt(f.general)} + 인쇄 ${fmt(f.printing)} · 상한 초과 ${fmt(f.overflow)} · 일반/현대 연구 ${fmt(f.legacyResearch)}/${fmt(f.modernResearch)} · 대체 승급 ${fmt(f.alternative)} K`);line(body,`기타 비용 ${fmt(f.otherSpent)} · 이관 +${fmt(f.transferIn)}/−${fmt(f.transferOut)} · 미관측 순변동 ${fmt(r.unobservedNet)} · 미분류 순변동 ${fmt(r.unclassifiedNet)} K (${fmt(r.unclassifiedQuarters)}분기)`);line(body,`병목 누적(중복 가능): ${Object.entries(r.reasons).map(([k,v])=>(labels[k]||k)+' '+v+'분기').join(' · ')||'없음'}`);const g=r.last?.gate;if(g)line(body,`마지막 승급 검사 ${g.target} · 기술 ${g.technology??'—'} · 시설 ${g.facility??g.detail.facilityPresence??'—'} · 가동 ${g.evidence??'—'} · 대체 비용 ${fmt(g.alternative?.cost)}`);const c=r.choices.at(-1);if(c){line(body,`최근 AI 선택 ${TECHNOLOGY_BY_ID[c.selected]?.name??'없음'} · ${c.started?'착수':'미착수'} · 항공 주기 ${c.aviationWindow}/8`);for(const t of c.candidates)line(body,`${TECHNOLOGY_BY_ID[t.id]?.name}: ${t.score.toFixed(2)}점 (비용 ${t.costPenalty})`);}}
+ toggle.onclick=()=>{const a=c6aEnsure(app.world);a.enabled=!a.enabled;update(true);};select.onchange=()=>{chosen=Number(select.value);update(true);};details.ontoggle=()=>update(true);const prev=renderWorldEras;renderWorldEras=function(){const ret=prev();update();return ret;};
+})();
+
+</script>
 </body>
 </html>
