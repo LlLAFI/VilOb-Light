@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
 <meta content="#0c1420" name="theme-color"/>
 <meta content="VILOB Light — 지도 위 국가들의 이야기를 관찰하는 시뮬레이션" name="description"/>
-<title>VILOB Light · V0.11E7A</title>
+<title>VILOB Light · V0.11E7A2</title>
 <style>
 
 :root{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;color:#e8edf4;background:#0c1420;font-synthesis:none;line-height:1.5;--bg:#0c1420;--surface:#121e2d;--raised:#172538;--border:#29394b;--muted:#93a6b7;--accent:#85d0bb;--gold:#ebc384}
@@ -1056,8 +1056,7 @@ select option,optgroup{background:#102638;color:#e6f1f3}select:hover{border-colo
 <script>
 // --- src/core/config.js ---
 /** VILOB Light: 새 구현. 국가명/색/성향 명칭만 본편의 콘텐츠를 참고한다. */
-const VERSION = 'V0.11E7A';
-const D7A_RESUME=new WeakSet(); // I1A2: Chronicle Lens V1 read-only history view
+const VERSION = 'V0.11E7A2';
 // Current-version labels are driven by VERSION at bootstrap, not copied from older releases.
 const F3G_FORT_HP=[0,100,180,260,380,540];
 const F3G_FORT_RUIN_DAYS=3*120;
@@ -23760,7 +23759,6 @@ function b4Report(w){return {version:VERSION,dayIndex:w.dayIndex,state:w.diploma
 function runQuarter(world){
   const c6aPrior=c6aScope;c6aScope=c6aBegin(world);try{
   let h1dPerfBegin=0;
-  if(!D7A_RESUME.has(world)){
   b7aState(world);b7bScan(world);b7bDetachDue(world);b7bReattach(world);b7aPrestigeQuarter(world);
   if(window.__vilobI1QuarterMark)window.__vilobI1QuarterMark('start',world);
   h1dPerfBegin=h1dTelemetry.enabled?performance.now():0;
@@ -23788,7 +23786,6 @@ function runQuarter(world){
   d2aQuarter(world);
   d2bQuarter(world);
   d2cQuarter(world);
-  }else{h1dPerfBegin=h1dTelemetry.enabled?performance.now():0;d2cQuarter(world);}
   d1cQuarter(world);
   d1dQuarter(world);
   // E3: reserve the real 1-AP precision-mode decision before other AI
@@ -24796,8 +24793,8 @@ function validateTradeLegacyForMigration(w){
 /** D1B1 uses a new social schema; older saves are intentionally not migrated. */
 function deserializeWorld(json){
  const parsed=JSON.parse(json);
- if(parsed?.version!==VERSION&&!['V0.11E6C2','V0.11E7'].includes(parsed?.version)&&parsed?.market){const m=parsed.market,g='small_arms_ammo';if(Number.isSafeInteger(m.prices?.[g]))m.prices[g]=e3eBoundPrice(g,m.prices[g]/4);for(const o of m.pendingOrders||[])if(o.good===g&&Number.isSafeInteger(o.limitPriceMilli))o.limitPriceMilli=e3eBoundPrice(g,o.limitPriceMilli/4);}
- if(['V0.11D7','V0.11D7A','V0.11E1','V0.11E2','V0.11E3','V0.11E4','V0.11E5','V0.11E6A','V0.11E6B','V0.11E6C','V0.11E6C1','V0.11E6C2','V0.11E7'].includes(parsed?.version))parsed.version=VERSION;
+ if(parsed?.version!==VERSION&&!['V0.11E6C2','V0.11E7','V0.11E7A','V0.11E7A1'].includes(parsed?.version)&&parsed?.market){const m=parsed.market,g='small_arms_ammo';if(Number.isSafeInteger(m.prices?.[g]))m.prices[g]=e3eBoundPrice(g,m.prices[g]/4);for(const o of m.pendingOrders||[])if(o.good===g&&Number.isSafeInteger(o.limitPriceMilli))o.limitPriceMilli=e3eBoundPrice(g,o.limitPriceMilli/4);}
+ if(['V0.11D7','V0.11D7A','V0.11E1','V0.11E2','V0.11E3','V0.11E4','V0.11E5','V0.11E6A','V0.11E6B','V0.11E6C','V0.11E6C1','V0.11E6C2','V0.11E7','V0.11E7A','V0.11E7A1'].includes(parsed?.version))parsed.version=VERSION;
  const g3eImportedVersion=parsed?.version;
  // Legacy worlds retain original planar movement until explicit one-way conversion.
   if(![VERSION,'V0.11D6','V0.11D5','V0.11D4','V0.11D3','V0.11D2','V0.11D1','V0.11C6F','V0.11C6B3','V0.11C6B2','V0.11C6B1','V0.11C6A','V0.11C5F','V0.11C5E1','V0.11C5E','V0.11C5D','V0.11C5C','V0.11C5B1','V0.11C5B','V0.11C5A4','V0.11C5A3','V0.11C5A2','V0.11C5A1','V0.11C5A','V0.11C4A','V0.11C4','V0.11C3','V0.11C2','V0.11C1','V0.11B7B','V0.11B7A','V0.11B7','V0.11B6C1','V0.11B6C','V0.11B6B','V0.11B6A','V0.11B6','V0.11B5','V0.11B4A','V0.11B4','V0.11B3','V0.11B2','V0.11B1','V0.11A3','V0.11A2','V0.11A1','V0.10F7C','V0.10F7B','V0.10F7A','V0.10F7','V0.10F6A','V0.10F6','V0.10F5A','V0.10F5','V0.10F4','V0.10F3B1','V0.10F3B','V0.10F3A','V0.10F3','V0.10F2B','V0.10F2A','V0.10F2','V0.10F1','V0.10E2A','V0.10E2','V0.10E1A','V0.10E1','V0.10D3A','V0.10D3','V0.10D2','V0.10D1A','V0.10D1','V0.10C3B2','V0.10C3B1','V0.10C3A','V0.10C3','V0.10C2B','V0.10C2A','V0.10C2','V0.10C1A','V0.10C1','V0.10B5','V0.10B4','V0.10B3','V0.10B2','V0.10B1','V0.10A','V0.9I2A5','V0.9I2A4','V0.9I2A3','V0.9I2A2','V0.9I2A1','V0.9I1A3','V0.9I1A2','V0.9I1A1','V0.9I1A','V0.9I1','V0.9H5C','V0.9H5B','V0.9H5A','V0.9H4A','V0.9H4','V0.9H3','V0.9H2','V0.9H1','V0.9G3E','V0.9G3E1','V0.9G3F','V0.9G3F1','V0.9G3G','V0.9G4','V0.9G3H'].includes(g3eImportedVersion))parsed.worldTopology??=G3E_PLANE;
@@ -33356,7 +33353,7 @@ function armySupplyLabel(a){
   const level=days<10?'휴대 보급':days<30?'보급 부족':days<60?'고립':'심각한 고립';
   return `${level} (${days}일)`;
 }
-const SAVE_KEY='vilob-light-v011e7a-world';
+const SAVE_KEY='vilob-light-v011e7a2-world';
 // Single-file release: embedded editor is opened from a Blob URL, without depending on editor.html.
 const embeddedEditorElement=document.getElementById('vilobEmbeddedEditor');
 const editorLink=document.querySelector('.custom-map-editor-link');
@@ -33368,7 +33365,7 @@ if(embeddedEditorElement&&editorLink){
   }catch(error){console.warn('내장 에디터 초기화 실패:',error);}
 }
 
-const LEGACY_SAVE_KEYS=['vilob-light-v011e7-world','vilob-light-v011e6c2-world','vilob-light-v011e6c1-world','vilob-light-v011e6c-world','vilob-light-v011e6b-world','vilob-light-v011e6a-world','vilob-light-v011e5-world','vilob-light-v011e4-world','vilob-light-v011e3-world','vilob-light-v011e2-world','vilob-light-v011e1-world','vilob-light-v011d7a-world','vilob-light-v011d7-world','vilob-light-v011d6-world','vilob-light-v011d5-world','vilob-light-v011d4-world','vilob-light-v011d3-world','vilob-light-v011d2-world','vilob-light-v011d1-world','vilob-light-v011c6f-world','vilob-light-v011c6b3-world','vilob-light-v011c6b2-world','vilob-light-v011c6b1-world','vilob-light-v011c6a-world','vilob-light-v011c5f-world','vilob-light-v011c5e1-world','vilob-light-v011c5e-world','vilob-light-v011c5d-world','vilob-light-v011c5c-world','vilob-light-v011c5b1-world','vilob-light-v011c5b-world','vilob-light-v011c5a4-world','vilob-light-v011c5a3-world','vilob-light-v011c5a2-world','vilob-light-v011c5a1-world','vilob-light-v011c5a-world','vilob-light-v011c4a-world','vilob-light-v011c4-world','vilob-light-v011c3-world','vilob-light-v011c2-world','vilob-light-v011c1-world','vilob-light-v011b7b-world','vilob-light-v011b7a-world','vilob-light-v011b7-world','vilob-light-v011b6c1-world','vilob-light-v011b6c-world','vilob-light-v011b6b-world','vilob-light-v011b6a-world','vilob-light-v011b6-world','vilob-light-v011b5-world','vilob-light-v011b4a-world','vilob-light-v011b4-world','vilob-light-v011b3-world','vilob-light-v011b2-world','vilob-light-v011b1-world','vilob-light-v011a3-world','vilob-light-v011a2-world','vilob-light-v011a1-world','vilob-light-v010f7c-world','vilob-light-v010f7b-world','vilob-light-v010f7a-world','vilob-light-v010f7-world','vilob-light-v010f6a-world','vilob-light-v010f6-world','vilob-light-v010f5a-world','vilob-light-v010f5-world','vilob-light-v010f4-world','vilob-light-v010f3b1-world','vilob-light-v010f3b-world','vilob-light-v010f3a-world','vilob-light-v010f3-world','vilob-light-v010f2b-world','vilob-light-v010f2a-world','vilob-light-v010f2-world','vilob-light-v010f1-world','vilob-light-v010e2a-world','vilob-light-v010e2-world','vilob-light-v010e1a-world','vilob-light-v010e1-world','vilob-light-v010d3a-world','vilob-light-v010d3-world','vilob-light-v010d2-world','vilob-light-v010d1a-world','vilob-light-v010d1-world','vilob-light-v010c3b2-world','vilob-light-v010c3b1-world','vilob-light-v010c3a-world','vilob-light-v010c3-world','vilob-light-v010c2b-world','vilob-light-v010c2a-world','vilob-light-v010c2-world','vilob-light-v010c1a-world','vilob-light-v010c1-world','vilob-light-v010b5-world','vilob-light-v010b4-world','vilob-light-v010b3-world','vilob-light-v010b2-world','vilob-light-v010b1-world','vilob-light-v010a-world','vilob-light-v09i2a4-world','vilob-light-v09i2a3-world','vilob-light-v09i2a2-world','vilob-light-v09i2a1-world','vilob-light-v09i1a3-world','vilob-light-v09i1a2-world','vilob-light-v09i1a1-world','vilob-light-v09i1a-world','vilob-light-v09i1-world','vilob-light-v09h5c-world','vilob-light-v09h5b-world','vilob-light-v09h5a-world','vilob-light-v09h4a-world','vilob-light-v09h4-world','vilob-light-v09h3-world','vilob-light-v09h2-world','vilob-light-v09h1-world','vilob-light-v09g4-world','vilob-light-v09g3h-world','vilob-light-v09g3g-world','vilob-light-v09g3f1-world','vilob-light-v09g3f-world','vilob-light-v09g3e1-world','vilob-light-v09g3e-world','vilob-light-v09b-world','vilob-light-v09a-world','vilob-light-v08j-world','vilob-light-v08i-world','vilob-light-v08h-world','vilob-light-v08g-world','vilob-light-v08f-world','vilob-light-v08e-world','vilob-light-v08d-world','vilob-light-v08c-world','vilob-light-v08b-world','vilob-light-v07l-world','vilob-light-v07k-world','vilob-light-v07j-world','vilob-light-v07i3a2-world','vilob-light-v07i3a1-world','vilob-light-v07i3a-world','vilob-light-v07i2a-world','vilob-light-v07i2-world','vilob-light-v07i1a-world','vilob-light-v07h2e-world','vilob-light-v07h2d1-world','vilob-light-v07h2d-world','vilob-light-v07h2c-world','vilob-light-v07h2b1-world','vilob-light-v07f2b3-world','vilob-light-v07f2b2-world','vilob-light-v07f2b1-world','vilob-light-v07f2b-world','vilob-light-v07f2a5-world','vilob-light-v07f2a4-world','vilob-light-v07f2a3a-world','vilob-light-v07f2a3-world','vilob-light-v07f2a2-world','vilob-light-v07f1c2-world','vilob-light-v07f1c1-world','vilob-light-v07f1b-world','vilob-light-v07f1a-world','vilob-light-v07e3e-world','vilob-light-v07e3d-world','vilob-light-v07e3c-world','vilob-light-v07e3b-world','vilob-light-v07c-world','vilob-light-v07b-world','vilob-light-v07a1b1-world','vilob-light-v07a1b-world','vilob-light-v07a1a-world','vilob-light-v07a1-world','vilob-light-v07a-world','vilob-light-v06f4d3-world','vilob-light-v06f4d2-world','vilob-light-v06f4d1-world','vilob-light-v06f4c-world','vilob-light-v06f4b1-world','vilob-light-v06f4b-world','vilob-light-v06f4a-world','vilob-light-v06f3-world','vilob-light-v06f2-world','vilob-light-v06f1-world','vilob-light-v06e7c-world','vilob-light-v06e7b-world','vilob-light-v06e7a1-world','vilob-light-v06e7a-world','vilob-light-v06e6-world','vilob-light-v06e5-world','vilob-light-v06e4-world','vilob-light-v06e3a-world','vilob-light-v06e3h1-world','vilob-light-v06e2b-world']; // read-only fallback
+const LEGACY_SAVE_KEYS=['vilob-light-v011e7a1-world','vilob-light-v011e7a-world','vilob-light-v011e7-world','vilob-light-v011e6c2-world','vilob-light-v011e6c1-world','vilob-light-v011e6c-world','vilob-light-v011e6b-world','vilob-light-v011e6a-world','vilob-light-v011e5-world','vilob-light-v011e4-world','vilob-light-v011e3-world','vilob-light-v011e2-world','vilob-light-v011e1-world','vilob-light-v011d7a-world','vilob-light-v011d7-world','vilob-light-v011d6-world','vilob-light-v011d5-world','vilob-light-v011d4-world','vilob-light-v011d3-world','vilob-light-v011d2-world','vilob-light-v011d1-world','vilob-light-v011c6f-world','vilob-light-v011c6b3-world','vilob-light-v011c6b2-world','vilob-light-v011c6b1-world','vilob-light-v011c6a-world','vilob-light-v011c5f-world','vilob-light-v011c5e1-world','vilob-light-v011c5e-world','vilob-light-v011c5d-world','vilob-light-v011c5c-world','vilob-light-v011c5b1-world','vilob-light-v011c5b-world','vilob-light-v011c5a4-world','vilob-light-v011c5a3-world','vilob-light-v011c5a2-world','vilob-light-v011c5a1-world','vilob-light-v011c5a-world','vilob-light-v011c4a-world','vilob-light-v011c4-world','vilob-light-v011c3-world','vilob-light-v011c2-world','vilob-light-v011c1-world','vilob-light-v011b7b-world','vilob-light-v011b7a-world','vilob-light-v011b7-world','vilob-light-v011b6c1-world','vilob-light-v011b6c-world','vilob-light-v011b6b-world','vilob-light-v011b6a-world','vilob-light-v011b6-world','vilob-light-v011b5-world','vilob-light-v011b4a-world','vilob-light-v011b4-world','vilob-light-v011b3-world','vilob-light-v011b2-world','vilob-light-v011b1-world','vilob-light-v011a3-world','vilob-light-v011a2-world','vilob-light-v011a1-world','vilob-light-v010f7c-world','vilob-light-v010f7b-world','vilob-light-v010f7a-world','vilob-light-v010f7-world','vilob-light-v010f6a-world','vilob-light-v010f6-world','vilob-light-v010f5a-world','vilob-light-v010f5-world','vilob-light-v010f4-world','vilob-light-v010f3b1-world','vilob-light-v010f3b-world','vilob-light-v010f3a-world','vilob-light-v010f3-world','vilob-light-v010f2b-world','vilob-light-v010f2a-world','vilob-light-v010f2-world','vilob-light-v010f1-world','vilob-light-v010e2a-world','vilob-light-v010e2-world','vilob-light-v010e1a-world','vilob-light-v010e1-world','vilob-light-v010d3a-world','vilob-light-v010d3-world','vilob-light-v010d2-world','vilob-light-v010d1a-world','vilob-light-v010d1-world','vilob-light-v010c3b2-world','vilob-light-v010c3b1-world','vilob-light-v010c3a-world','vilob-light-v010c3-world','vilob-light-v010c2b-world','vilob-light-v010c2a-world','vilob-light-v010c2-world','vilob-light-v010c1a-world','vilob-light-v010c1-world','vilob-light-v010b5-world','vilob-light-v010b4-world','vilob-light-v010b3-world','vilob-light-v010b2-world','vilob-light-v010b1-world','vilob-light-v010a-world','vilob-light-v09i2a4-world','vilob-light-v09i2a3-world','vilob-light-v09i2a2-world','vilob-light-v09i2a1-world','vilob-light-v09i1a3-world','vilob-light-v09i1a2-world','vilob-light-v09i1a1-world','vilob-light-v09i1a-world','vilob-light-v09i1-world','vilob-light-v09h5c-world','vilob-light-v09h5b-world','vilob-light-v09h5a-world','vilob-light-v09h4a-world','vilob-light-v09h4-world','vilob-light-v09h3-world','vilob-light-v09h2-world','vilob-light-v09h1-world','vilob-light-v09g4-world','vilob-light-v09g3h-world','vilob-light-v09g3g-world','vilob-light-v09g3f1-world','vilob-light-v09g3f-world','vilob-light-v09g3e1-world','vilob-light-v09g3e-world','vilob-light-v09b-world','vilob-light-v09a-world','vilob-light-v08j-world','vilob-light-v08i-world','vilob-light-v08h-world','vilob-light-v08g-world','vilob-light-v08f-world','vilob-light-v08e-world','vilob-light-v08d-world','vilob-light-v08c-world','vilob-light-v08b-world','vilob-light-v07l-world','vilob-light-v07k-world','vilob-light-v07j-world','vilob-light-v07i3a2-world','vilob-light-v07i3a1-world','vilob-light-v07i3a-world','vilob-light-v07i2a-world','vilob-light-v07i2-world','vilob-light-v07i1a-world','vilob-light-v07h2e-world','vilob-light-v07h2d1-world','vilob-light-v07h2d-world','vilob-light-v07h2c-world','vilob-light-v07h2b1-world','vilob-light-v07f2b3-world','vilob-light-v07f2b2-world','vilob-light-v07f2b1-world','vilob-light-v07f2b-world','vilob-light-v07f2a5-world','vilob-light-v07f2a4-world','vilob-light-v07f2a3a-world','vilob-light-v07f2a3-world','vilob-light-v07f2a2-world','vilob-light-v07f1c2-world','vilob-light-v07f1c1-world','vilob-light-v07f1b-world','vilob-light-v07f1a-world','vilob-light-v07e3e-world','vilob-light-v07e3d-world','vilob-light-v07e3c-world','vilob-light-v07e3b-world','vilob-light-v07c-world','vilob-light-v07b-world','vilob-light-v07a1b1-world','vilob-light-v07a1b-world','vilob-light-v07a1a-world','vilob-light-v07a1-world','vilob-light-v07a-world','vilob-light-v06f4d3-world','vilob-light-v06f4d2-world','vilob-light-v06f4d1-world','vilob-light-v06f4c-world','vilob-light-v06f4b1-world','vilob-light-v06f4b-world','vilob-light-v06f4a-world','vilob-light-v06f3-world','vilob-light-v06f2-world','vilob-light-v06f1-world','vilob-light-v06e7c-world','vilob-light-v06e7b-world','vilob-light-v06e7a1-world','vilob-light-v06e7a-world','vilob-light-v06e6-world','vilob-light-v06e5-world','vilob-light-v06e4-world','vilob-light-v06e3a-world','vilob-light-v06e3h1-world','vilob-light-v06e2b-world']; // read-only fallback
 const PROFILE_KEY='vilob-light-v03a-profiles';
 const editorState=createAIEditorState();
 let persistentProfiles=Object.create(null);
@@ -33468,7 +33465,7 @@ function renderInspector(){
       make('small',{text:`저항력 R ${occupation.resistance} · 공격력 A ${occupation.firepower} · 누적 지역 공격 피해 ${occupation.casualties}명 · 연합 점령군 ${active.reduce((sum,a)=>sum+manpower(a),0)}명 · 유효 공성 ${occupation.siegeCreditDays}/5일 · ${occupation.siegeEligible?`다음 판정 ${Math.max(0,occupation.nextTickDay-app.world.dayIndex)}일 후`:`교전·방해 중`}`})
     ]);box.append(card);
   }
-  if(localArmies.length){const details=localArmies.map(a=>{const cmd=app.world.characters.find(c=>c.id===a.commanderId);return make('div',{class:'army-detail'},[make('strong',{text:`⚔ ${app.world.nations[a.nationId].name} 제${a.id+1}군 · ${manpower(a)}명 · 전투력 ${getArmyBasePower(app.world,a)} · ${b4aRankLabel(a)} ${a.formationExperience?.xp||0}XP`}),make('span',{text:`사령관 ${cmd?.name||'없음'} · 사기 ${Math.round(a.morale)} · 군대 장비 ${v07cArmyVisual([a],w).era} · 대표 병종 ${(UNIT_TYPES[v07cArmyVisual([a],w).type]?.label||(v07cArmyVisual([a]).type==='assault_tank'?'돌격전차':'혼성군'))} · ${a.status==='SAILING'?a.seaTransit?.navalFleetId?`해군 수송 중 · 함대 #${a.seaTransit.navalFleetId}`:`항해 중 · 상륙 ${Math.max(0,a.seaTransit?.arrivalDay-app.world.dayIndex||0)}일 후`:a.status==='ENGAGED'?'교전 중':a.status==='RETREATING'?'후퇴 중':a.status==='REGROUP'?'재편 중':a.status==='TRAPPED'?'포위됨':a.order?'진군 중':'대기 중'} · 보급 ${armySupplyLabel(a)} · 편제 숙련 ${b4aRankLabel(a)} ${a.formationExperience?.xp||0}XP (+${(b4aPowerBonus(a)*100).toFixed(1)}%)`}),make('small',{text:`전열 인간 ${lineCount(a,'front')}명/기계 ${hPositionQty(app.world,a,'front')}대 · 후열 인간 ${lineCount(a,'rear')}명/기계 ${hPositionQty(app.world,a,'rear')}대 · 후방 ${lineCount(a,'back')}명 · 예비 ${lineCount(a,'reserve')}명 · 정규 전투 준비 ${c3ArmyReady(a)}명 / 전문훈련 ${c3ArmyPending(a)}명`})]);
+  if(localArmies.length){const details=localArmies.map(a=>{const cmd=app.world.characters.find(c=>c.id===a.commanderId);return make('div',{class:'army-detail'},[make('strong',{text:`⚔ ${app.world.nations[a.nationId].name} 제${a.id+1}군 · ${manpower(a)}명 · 전투력 ${getArmyBasePower(app.world,a)} · ${b4aRankLabel(a)} ${a.formationExperience?.xp||0}XP`}),make('span',{text:`사령관 ${cmd?.name||'없음'} · 사기 ${Math.round(a.morale)} · 군대 장비 ${v07cArmyVisual([a],app.world).era} · 대표 병종 ${(UNIT_TYPES[v07cArmyVisual([a],app.world).type]?.label||(v07cArmyVisual([a],app.world).type==='assault_tank'?'돌격전차':'혼성군'))} · ${a.status==='SAILING'?a.seaTransit?.navalFleetId?`해군 수송 중 · 함대 #${a.seaTransit.navalFleetId}`:`항해 중 · 상륙 ${Math.max(0,a.seaTransit?.arrivalDay-app.world.dayIndex||0)}일 후`:a.status==='ENGAGED'?'교전 중':a.status==='RETREATING'?'후퇴 중':a.status==='REGROUP'?'재편 중':a.status==='TRAPPED'?'포위됨':a.order?'진군 중':'대기 중'} · 보급 ${armySupplyLabel(a)} · 편제 숙련 ${b4aRankLabel(a)} ${a.formationExperience?.xp||0}XP (+${(b4aPowerBonus(a)*100).toFixed(1)}%)`}),make('small',{text:`전열 인간 ${lineCount(a,'front')}명/기계 ${hPositionQty(app.world,a,'front')}대 · 후열 인간 ${lineCount(a,'rear')}명/기계 ${hPositionQty(app.world,a,'rear')}대 · 후방 ${lineCount(a,'back')}명 · 예비 ${lineCount(a,'reserve')}명 · 정규 전투 준비 ${c3ArmyReady(a)}명 / 전문훈련 ${c3ArmyPending(a)}명`})]);
     const groupRoles=new Map(Object.entries(a.deployment).flatMap(([role,ids])=>ids.map(id=>[id,({front:'전열',rear:'후열',back:'후방',reserve:'예비'})[role]||role])));
     const grouping=a.units.filter(u=>u.manpower>0).map(u=>`${UNIT_TYPES[u.typeId]?.label||u.typeId} (${groupRoles.get(u.id)||'미배치'}) ${u.manpower}명 / 정규 ${c3ReadyMen(u)}명 · 전문훈련 ${c3PendingMen(u)}명 (${u.training??100}%) / ${WEAPONS[u.weaponId]?.label||u.weaponId} / ${ARMORS[u.armorId]?.label||u.armorId}`).join(' · ');
 details[details.length-1].append(make('small',{text:grouping}));
@@ -38853,96 +38850,6 @@ if(app.world)renderWorldEras();
 
 </script>
 
-<script>
-function d7aFinishInterruptedFounding(w){
- const f=w.uprisings.active.find(x=>x.id===15),parent=w.nations[13],newNation=w.nations[15],settlements=[w.settlements.find(x=>x.id===6)],promoted=767,war=null;
- if(!parent.settlementIds.length){
-for(const treaty of v06bTreaties(w).filter(t=>t.subjectId===parent.id||t.overlordId===parent.id).slice())v06bEndTreaty(w,treaty,'NATION_FALL');
-   w.diplomacy.offers=w.diplomacy.offers.filter(o=>o.from!==parent.id&&o.to!==parent.id);
-   w.diplomacy.subjectOffers=w.diplomacy.subjectOffers.filter(o=>o.from!==parent.id&&o.to!==parent.id);
-   c2CleanupNation(w,parent.id);
-   for(const other of w.wars.filter(other=>other.id!==war?.id&&warMembers(other).includes(parent.id)).slice())
-     settlePeace(w,other,{tier:'WHITE',winnerId:null,loserId:null,advantage:0});
-   newNation.rebelOrigin.status='INDEPENDENT';w.uprisings.independent++;
- }
- refreshApCaps(w);e5InvalidateBorders(w);
- w.uprisings.founded=(w.uprisings.founded||0)+1;
- d2cAppendHistory(w,f,'FOUNDED',`${newNation.name} 건국 · 반란군 ${promoted}명 정규군 승격`,
-   {nationId:newNation.id,warId:war?.id??null,promoted,settlementIds:settlements.map(s=>s.id),
-    mobilizedTotal:f.mobilizedTotal,killedTotal:f.lostMilitia,returnedTotal:f.returnedTotal,
-    maxLocalControl:Math.max(...f.militia.map(d=>d.maxLocalControl||0))});
- const msg=`${newNation.name}이(가) ${parent.name}에서 분리 건국했습니다. 기존 봉기군 ${promoted}명 승격${war?' · 분리독립 전쟁 #'+war.id:''}.`;
- b7aAward(w,parent.id,-6,'SECESSION:'+newNation.id);b7aPRow(w,newNation.id);event(w,msg,'world');recordHistoricalEvent(w,'war',msg,[newNation.id,parent.id],`d2c:found:${newNation.id}`);
- w.uprisings.active=w.uprisings.active.filter(x=>x!==f);w.changeSeq++;
- return true;
-}
-/* D7A recovery is intentionally limited to the exact submitted emergency snapshot. */
-function d7aAssertSnapshot(w){
- const bad=m=>{throw Error('D7A 복구 중단: '+m);};
- if(w.schema!=='vilob-light-v03d'||w.version!=='V0.11D7'||w.seed!=='vilob-light-01'||w.dayIndex!==60690||w.rngState!==3033743335||w.size!==39||w.height!==21||w.nations.length!==16||w.armies.length!==311||w.settlements.length!==51||w.buildings.length!==3623)bad('대상 세계 불일치');
- const f=w.uprisings.active.find(x=>x.id===15),p=w.nations[13],n=w.nations[15],a=w.armies.find(x=>x.id===604),s=w.settlements.find(x=>x.id===6),d=f?.militia?.[0],o=n?.rebelOrigin;
- if(!f||f.authorityNationId!==13||f.militia.length!==1||f.mobilizedTotal!==779||f.lostMilitia!==12||f.returnedTotal!==0||f.promotedTotal!==767||!d||d.men!==0||d.promotedTotal!==767||d.army.id!==604||d.settlementId!==6||!a||a.nationId!==15||a.units.reduce((v,u)=>v+u.manpower,0)!==767||JSON.stringify(d.army)!==JSON.stringify(a))bad('승격 병력 증거 불일치');
- if(p?.active!==false||p.settlementIds.length||p.capitalId!==null||p.leaderId!==null||!n?.active||n.settlementIds.length!==1||n.settlementIds[0]!==6||s?.ownerId!==15||o?.uprisingId!==15||o?.originNationId!==13||o?.status!=='SECESSION'||o?.promotedAtFounding!==767||w.wars.length||w.engagements.length||w.occupations.length)bad('건국 상태 불일치');
- if(w.armies.some(x=>x.nationId===13)||w.characters.some(x=>x.nationId===13)||w.tiles.some(x=>x.ownerId===13)||w.diplomacy.alliances.some(x=>x.a===13||x.b===13))bad('멸망 처리 상태 불일치');
- const ts=w.diplomacy.subjectTreaties.filter(x=>x.subjectId===13||x.overlordId===13);
- if(ts.length!==1||ts[0].overlordId!==3||ts[0].subjectId!==13||ts[0].status!=='ACTIVE')bad('복속 조약 불일치');
- if(w.uprisings.founded!==3||w.uprisings.independent!==3||w.uprisings.promoted!==7094||w.uprisings.mobilized!==43641||w.uprisings.returned!==32213||w.uprisings.killedMilitia!==1296||w.uprisings.history.some(h=>h.id===15&&h.kind==='FOUNDED')||w.uprisings.active.length!==2||w.uprisings.active[1].id!==16||w.uprisings.active[1].militia[0].men!==3038)bad('봉기 장부 불일치');
- if(w.uprisings.mobilized!==w.uprisings.active.reduce((z,f)=>z+f.militia.reduce((v,d)=>v+d.men,0),0)+w.uprisings.returned+w.uprisings.killedMilitia+w.uprisings.promoted)bad('봉기 인구 보존식');
- if(w.c6aAudit.lastDay!==60660||w.uprisings.lastQuarterDay!==60690||w.g3gIndustry.history.at(-1)?.dayIndex!==60660)bad('분기 중단 지점 불일치');
- return true;
-}
-function d7aStockSignature(w){return JSON.stringify(w.nations.map(n=>[n.id,n.gold,n.knowledge,n.resources]));}
-function d7aRecoverWorld(w,notify=()=>{}){
- d7aAssertSnapshot(w);w.version=VERSION;
- const before=d7aStockSignature(w),rng=w.rngState,men=w.armies.reduce((z,a)=>z+a.units.reduce((v,u)=>v+u.manpower,0),0);
- // Complete ONLY the unfinished suffix of the original founding function.
- d7aFinishInterruptedFounding(w);
- if(d7aStockSignature(w)!==before||w.rngState!==rng||w.armies.reduce((z,a)=>z+a.units.reduce((v,u)=>v+u.manpower,0),0)!==men||w.uprisings.active.some(f=>f.id===15)||w.uprisings.founded!==4||w.uprisings.independent!==4||w.nations[15].rebelOrigin.status!=='INDEPENDENT')throw Error('D7A 건국 복구 회계 불일치');
- notify('건국 마무리 완료 · 자원/Gold/Knowledge/정규군 인원/RNG 불변');
- // Resume the already-started quarter after d2cFound; do NOT replay economy/research.
- D7A_RESUME.add(w);
- try{runQuarter(w);}finally{D7A_RESUME.delete(w);}
- // Original advanceSimulation suffix, day 60690 is a quarter but not a year boundary.
- if(w.dayIndex%DAYS_PER_YEAR===0){runYear(w);b4aRecordYear(w);recordAnnualWarAudit(w);}
- processMilitaryDay(w,executeNationAction);
- for(const n of w.nations)i1Reconcile(w,n);
- i1CloseQuarter(w);
- if(b7bDirty.has(w)){b7bDirty.delete(w);b7bScan(w);}
- f7bFinalizePending(w);
- notify('중단된 분기 후반 및 군사일 처리 완료');
- // serializeWorld runs the full native validator (no bypass). Reload must also pass.
- const save=serializeWorld(w);const restored=deserializeWorld(save);validateWorld(restored);
- if(restored.dayIndex!==60690||restored.version!==VERSION||restored.rngState!==w.rngState)throw Error('D7A 저장 왕복 불일치');
- return {world:restored,save};
-}
-(function(){
- const box=document.createElement('details');box.style.cssText='position:fixed;right:12px;bottom:12px;z-index:99999;max-width:min(480px,94vw);max-height:70vh;overflow:auto;background:#172632;color:#e8eff4;border:1px solid #688392;padding:10px;border-radius:8px;font:13px/1.5 system-ui;box-shadow:0 4px 20px #0007';
- const summary=document.createElement('summary');summary.textContent='D7A · 긴급 저장 복구 (Day 60690 전용 · E1에서 재개)';box.append(summary);
- const text=document.createElement('p');text.textContent='원본 긴급 JSON 선택 → SHA-256 및 건국 상태 검증 → 중단 분기 후반 실행 → 원래 엔진 검증 및 재로드. 현재 열려 있는 월드는 수정하지 않습니다.';box.append(text);
- const input=document.createElement('input');input.type='file';input.accept='.json,application/json';box.append(input);
- const run=document.createElement('button');run.textContent='검증 및 복구';box.append(run);
- const log=document.createElement('pre');log.style.cssText='white-space:pre-wrap;font:12px/1.5 monospace;max-height:220px;overflow:auto';box.append(log);
- const dl=document.createElement('button');dl.textContent='검증된 복구 JSON 저장';dl.disabled=true;box.append(dl);
- const step=document.createElement('button');step.textContent='복사본 120일 검증';step.disabled=true;box.append(step);
- const step10=document.createElement('button');step10.textContent='복사본 1,200일 검증';step10.disabled=true;box.append(step10);
- const step30=document.createElement('button');step30.textContent='복사본 3,600일 검증';step30.disabled=true;box.append(step30);
- const append=x=>{log.textContent+=x+'\n';};let result=null;
- const buttons=[run,dl,step,step10,step30];
- function busy(v){for(const b of buttons)b.disabled=v||((b!==run)&&!result);}
- input.onchange=()=>{result=null;busy(false);log.textContent='';};
- run.onclick=async()=>{result=null;busy(true);log.textContent='';try{
-  if(!input.files[0])throw Error('원본 JSON을 선택하세요.');
-  if(!globalThis.crypto?.subtle)throw Error('SHA-256 검증을 지원하는 최신 Chrome/Edge에서 열어 주세요.');
-  const data=await input.files[0].arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
-  if(hash!=='a250419486b85bf9e6941e6c4664113a10456fc8567c5c10d39a0e24745f691a')throw Error('제출된 원본 긴급 백업과 SHA-256 불일치. 수정하거나 다시 저장한 파일은 복구하지 않습니다.');
-  append('원본 SHA-256 일치');const w=JSON.parse(new TextDecoder().decode(data));
-  result=d7aRecoverWorld(w,append);append('PASS · 원래 validateWorld + serialize/deserialize 검증 · Day '+result.world.dayIndex);
- }catch(e){append('FAIL · '+(e.stack||e.message||e));result=null;}finally{busy(false);}};
- dl.onclick=()=>{if(result)download('vilob-V0.11D7A-recovered-day60690.json',result.save,'application/json');};
- function test(days){if(!result)return;busy(true);append('복사본 '+days+'일 시험 시작');setTimeout(()=>{try{const w=deserializeWorld(result.save);const start=performance.now();advanceSimulation(w,days);serializeWorld(w);append('PASS · Day '+w.dayIndex+' · '+Math.round(performance.now()-start)+' ms (총 실행시간, SIM/BATCH 아님)');}catch(e){append('FAIL · '+(e.stack||e));}finally{busy(false);}},20);}
- step.onclick=()=>test(120);step10.onclick=()=>test(1200);step30.onclick=()=>test(3600);document.body.append(box);
-})();
 
-</script>
 </body>
 </html>
